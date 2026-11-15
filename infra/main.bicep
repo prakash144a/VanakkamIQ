@@ -30,6 +30,8 @@ param openaiProjectId string = ''
 param openaiWebhookSecret string = ''
 @secure()
 param telnyxApiKey string = ''
+@description('The one VanakkamIQ number (verified toll-free) that sends every business texts, e.g. +18885550100.')
+param smsFrom string = ''
 @description('Telnyx Voice API public key (webhook signatures; milestone 6b routing). Not secret, but kept with the other settings.')
 param telnyxPublicKey string = ''
 
@@ -52,6 +54,22 @@ param siteCertificate string = ''
 @description('Where website demo requests are emailed.')
 param demoRequestTo string = 'info@nativemindsai.com'
 
+@description('The VanakkamIQ common number(s), comma-separated (+18885550100). Empty until bought.')
+param platformNumbers string = ''
+
+@description('WhatsApp Cloud API (Meta): the phone number id, and the number shown in restaurant links.')
+param whatsappPhoneNumberId string = ''
+param whatsappNumber string = ''
+@secure()
+param whatsappAccessToken string = ''
+@secure()
+param whatsappAppSecret string = ''
+@secure()
+param whatsappVerifyToken string = ''
+@secure()
+@description('Azure Maps key: addresses and ZIP codes to places, for "near me" (Phase 5). Empty = no distances.')
+param azureMapsKey string = ''
+
 var suffix = uniqueString(resourceGroup().id)
 var acrName = toLower('${appName}${suffix}')
 
@@ -63,6 +81,10 @@ var secretDefs = [
   { name: 'openai-webhook-secret', env: 'OPENAI_WEBHOOK_SECRET', value: openaiWebhookSecret }
   { name: 'telnyx-api-key', env: 'TELNYX_API_KEY', value: telnyxApiKey }
   { name: 'acs-connection-string', env: 'ACS_CONNECTION_STRING', value: acsConnectionString }
+  { name: 'whatsapp-access-token', env: 'WHATSAPP_ACCESS_TOKEN', value: whatsappAccessToken }
+  { name: 'whatsapp-app-secret', env: 'WHATSAPP_APP_SECRET', value: whatsappAppSecret }
+  { name: 'whatsapp-verify-token', env: 'WHATSAPP_VERIFY_TOKEN', value: whatsappVerifyToken }
+  { name: 'azure-maps-key', env: 'AZURE_MAPS_KEY', value: azureMapsKey }
 ]
 var presentSecrets = filter(secretDefs, s => !empty(s.value))
 var appSecrets = map(presentSecrets, s => { name: s.name, value: s.value })
@@ -72,6 +94,7 @@ var plainEnv = [
   { name: 'DATABASE_SCHEMA', value: databaseSchema }
   { name: 'OPENAI_PROJECT_ID', value: openaiProjectId }
   { name: 'ACS_SENDER', value: acsSender }
+  { name: 'SMS_FROM', value: smsFrom }
   { name: 'TELNYX_PUBLIC_KEY', value: telnyxPublicKey }
 ]
 
@@ -94,6 +117,43 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: '${appName}-identity'
   location: location
+}
+
+// Menu photos: a private blob container. The app reads and writes it with its managed identity
+// (shared keys are switched off), and serves the photos itself at /media/<key>.
+resource media 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: 'viqmedia${suffix}'
+  location: location
+  sku: { name: 'Standard_LRS' }
+  kind: 'StorageV2'
+  properties: {
+    minimumTlsVersion: 'TLS1_2'
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: false
+    supportsHttpsTrafficOnly: true
+  }
+}
+
+resource mediaBlobs 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: media
+  name: 'default'
+}
+
+resource mediaContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: mediaBlobs
+  name: 'media'
+  properties: { publicAccess: 'None' }
+}
+
+// Storage Blob Data Contributor for the app's identity, on this account only.
+resource mediaWriter 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(media.id, identity.id, 'blobcontributor')
+  scope: media
+  properties: {
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
+  }
 }
 
 // Let the app's identity pull images from the registry.
@@ -167,11 +227,17 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
           resources: { cpu: json('0.5'), memory: '1Gi' }
           env: concat(plainEnv, secretEnv, [
             // Order-status links in texts use the owner domain when there is one.
-            { name: 'PUBLIC_BASE_URL', value: empty(ownerHost) ? 'https://${appName}.${env.properties.defaultDomain}' : 'https://${ownerHost}' }
+            { name: 'PUBLIC_BASE_URL', value: !empty(siteHost) ? 'https://${siteHost}' : (empty(ownerHost) ? 'https://${appName}.${env.properties.defaultDomain}' : 'https://${ownerHost}') }
             { name: 'OWNER_HOST', value: ownerHost }
             { name: 'ADMIN_HOST', value: adminHost }
             { name: 'SITE_HOST', value: siteHost }
             { name: 'DEMO_REQUEST_TO', value: demoRequestTo }
+            { name: 'PLATFORM_NUMBERS', value: platformNumbers }
+            { name: 'WHATSAPP_PHONE_NUMBER_ID', value: whatsappPhoneNumberId }
+            { name: 'WHATSAPP_NUMBER', value: whatsappNumber }
+            { name: 'MEDIA_STORAGE_URL', value: media.properties.primaryEndpoints.blob }
+            { name: 'MEDIA_CONTAINER', value: mediaContainer.name }
+            { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
           ])
           probes: [
             {

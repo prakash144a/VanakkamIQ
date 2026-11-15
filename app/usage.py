@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.admin.common import as_utc
 from app.db.models import Business, Conversation, Handoff, Order
@@ -54,3 +54,26 @@ async def usage_since(db, days: int) -> list[Usage]:
         if business_id in usage:
             usage[business_id].messages += 1
     return list(usage.values())
+
+
+async def channel_usage(db, days: int, sms_cost_cents: float) -> list[dict]:
+    """The VanakkamIQ number by channel: conversations, messages each way, orders, and an estimate of the
+    messaging cost (SMS is charged per text each way; WhatsApp replies within 24 hours are free)."""
+    from app.db.models import ConversationEvent
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    rows = []
+    for channel, label in (("voice", "Calls"), ("whatsapp", "WhatsApp"), ("sms", "SMS")):
+        convo_ids = select(Conversation.id).where(Conversation.business_id.is_(None), Conversation.channel == channel,
+                                                  Conversation.started_at >= since)
+        chats = await db.scalar(select(func.count()).select_from(convo_ids.subquery()))
+        counts = dict(list(await db.execute(select(ConversationEvent.role, func.count()).where(
+            ConversationEvent.conversation_id.in_(convo_ids), ConversationEvent.role.in_(("caller", "agent")))
+            .group_by(ConversationEvent.role))))
+        orders = await db.scalar(select(func.count()).select_from(Order).where(
+            Order.source == "vanakkamiq", Order.channel == ("call" if channel == "voice" else channel),
+            Order.confirmed_at >= since, Order.status.not_in(("draft", "cancelled"))))
+        cost = (counts.get("caller", 0) + counts.get("agent", 0)) * sms_cost_cents if channel == "sms" else 0.0
+        rows.append({"label": label, "conversations": chats or 0, "from_customers": counts.get("caller", 0),
+                     "replies": counts.get("agent", 0), "orders": orders or 0, "cost_cents": cost,
+                     "per_order_cents": cost / orders if orders else None, "measured": channel != "voice"})
+    return rows

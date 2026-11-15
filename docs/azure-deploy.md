@@ -76,7 +76,7 @@ The dashboard and the platform admin each get an address under the company domai
 
 | Address | Opens |
 |---|---|
-| `https://owner.vanakkamiq.nativemindsai.com` | Business dashboard (`/app`) and callers' order pages (`/o/...`) |
+| `https://owner.vanakkamiq.nativemindsai.com` | Business dashboard (`/app`) |
 | `https://admin.vanakkamiq.nativemindsai.com` | Platform admin (`/platform`) |
 
 The default Azure address keeps serving the OpenAI webhook and `/healthz`, and sends anyone opening `/app` or `/platform` there to the right domain.

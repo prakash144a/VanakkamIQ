@@ -5,6 +5,7 @@ settings, the catalog or saved answers are owner-only; everyone can work the ord
 mark items unavailable, handle callback messages and keep customer notes.
 """
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Request
@@ -18,9 +19,12 @@ from app.admin.login_flow import LoginScreen, check_code, screen, send_code
 from app.business_types import get_type
 from app.capabilities.ordering.orders import OPEN_STATUSES, StatusChangeError, change_status
 from app.db.models import (
-    Business, CatalogCategory, CatalogItem, Conversation, ConversationEvent, Customer, Faq, Handoff, Modifier, ModifierGroup,
+    Business, CatalogCategory, CatalogItem, CatalogItemPhoto, Conversation, ConversationEvent, Customer, Faq, Handoff, Modifier, ModifierGroup,
     Order, PhoneNumber, StaffUser,
 )
+from app.core import referrals
+from app.channels.links import chat_number, opening_message, qr_svg, sms_link, whatsapp_link
+from app.media import MAX_UPLOAD_BYTES, PhotoError, delete_quietly, new_keys, process_photo
 from app.onboarding.catalog_json import MAX_BYTES, catalog_to_json, parse_catalog_json, preview_changes
 from app.onboarding.menu_import import (
     catalog_to_text, group_to_text, parse_menu_text, parse_money, parse_option_groups,
@@ -29,6 +33,7 @@ from app.onboarding.service import (
     business_form_values, form_options, parse_business_fields, replace_catalog, today_for, update_business,
 )
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/app")
 
 
@@ -105,19 +110,30 @@ async def _board(request: Request, staff: StaffSession) -> dict:
             select(Order).where(Order.business_id == business.id, Order.status.in_(OPEN_STATUSES))
             .order_by(Order.confirmed_at)))
         closed = list(await db.scalars(
-            select(Order).where(Order.business_id == business.id, Order.status.in_(("completed", "cancelled")),
+            select(Order).where(Order.business_id == business.id, Order.status == "completed",
                                 Order.status_updated_at >= since)
             .order_by(Order.status_updated_at.desc()).limit(20)))
+        # Confirmed orders that staff cancelled (calls that never reached an order aren't shown)
+        cancelled = list(await db.scalars(
+            select(Order).where(Order.business_id == business.id, Order.status == "cancelled",
+                                Order.confirmed_at.is_not(None), Order.status_updated_at >= since)
+            .order_by(Order.status_updated_at.desc()).limit(20)))
     columns = [(s, [o for o in open_orders if o.status == s]) for s in OPEN_STATUSES]
-    return {"columns": columns, "closed": closed,
-            "times": {o.id: local(o.confirmed_at, business) for o in open_orders + closed}}
+    now = datetime.now(timezone.utc)
+    return {"columns": columns, "closed": closed, "cancelled": cancelled,
+            "cancelled_at": {o.id: local(o.status_updated_at, business) for o in cancelled},
+            "times": {o.id: local(o.confirmed_at, business) for o in open_orders + closed + cancelled},
+            "ready": {o.id: local(o.ready_by, business) for o in open_orders},
+            "late": {o.id: o.status != "ready" and o.ready_by is not None and as_utc(o.ready_by) < now for o in open_orders}}
 
 
 @router.get("/orders")
 async def orders_page(request: Request, staff: StaffSession = Depends(current_staff)):
     if not staff.business.takes_orders:
         return await page(request, staff, "dashboard/module_off.html", "orders")
-    return await page(request, staff, "dashboard/orders.html", "orders", **await _board(request, staff))
+    return await page(request, staff, "dashboard/orders.html", "orders", prep_limits=PREP_LIMITS,
+                      paused_since=local(staff.business.orders_paused_at, staff.business),
+                      **await _board(request, staff))
 
 
 @router.get("/orders/board")
@@ -125,6 +141,48 @@ async def orders_board(request: Request, staff: StaffSession = Depends(current_s
     """Polled every few seconds by the orders page (works across app replicas)."""
     return render(request, "dashboard/_board.html", b=staff.business, btype=get_type(staff.business.business_type),
                   **await _board(request, staff))
+
+
+PREP_STEP = 5
+PREP_LIMITS = (5, 240)
+
+
+@router.get("/links")
+async def order_links(request: Request, staff: StaffSession = Depends(current_staff)):
+    """The restaurant's WhatsApp link, QR code and SMS link for the VanakkamIQ number."""
+    settings = request.app.state.services.settings
+    business = staff.business
+    wa = whatsapp_link(settings, business) if business.listed else None
+    return await page(request, staff, "dashboard/links.html", "links", wa=wa, sms=sms_link(settings, business)
+                      if business.listed else None, qr=qr_svg(wa) if wa else None,
+                      number=chat_number(settings), message=opening_message(business))
+
+
+@router.post("/orders/accepting", dependencies=[Depends(check_csrf)])
+async def orders_accepting(request: Request, staff: StaffSession = Depends(current_staff)):
+    """The "Accepting orders" switch (any staff): paused, the AI takes no orders but still helps callers."""
+    form = await request.form()
+    async with db_session(request) as db:
+        business = await db.get(Business, staff.business.id)
+        if form.get("accepting") == "1":
+            business.orders_paused_at = None
+        elif business.orders_paused_at is None:
+            business.orders_paused_at = datetime.now(timezone.utc)
+        await db.commit()
+    return go("/app/orders")
+
+
+@router.post("/orders/prep", dependencies=[Depends(check_csrf)])
+async def order_prep_time(request: Request, staff: StaffSession = Depends(current_staff)):
+    """Quick +/- on the orders board (any staff): how long new orders take. Existing orders keep their time."""
+    form = await request.form()
+    step = {"down": -PREP_STEP, "up": PREP_STEP}.get(str(form.get("change") or ""), 0)
+    async with db_session(request) as db:
+        business = await db.get(Business, staff.business.id)
+        low, high = PREP_LIMITS
+        business.prep_minutes = min(high, max(low, (business.prep_minutes or 20) + step))
+        await db.commit()
+    return go("/app/orders")
 
 
 @router.post("/orders/{order_id}/status", dependencies=[Depends(check_csrf)])
@@ -140,6 +198,8 @@ async def order_status(request: Request, order_id: int, staff: StaffSession = De
             previous = change_status(order, new_status)
         except StatusChangeError:
             return go("/app/orders")
+        if new_status == "completed" and previous != "completed":
+            await referrals.on_order_completed(db, order)
         await db.commit()
     # Text the customer only on real progress, not when a mistaken tap is undone.
     if new_status == "ready" and previous in ("confirmed", "in_progress"):
@@ -152,7 +212,7 @@ async def order_status(request: Request, order_id: int, staff: StaffSession = De
 # --- calls ---------------------------------------------------------------------------------
 @router.get("/calls")
 async def calls_page(request: Request, staff: StaffSession = Depends(current_staff), show: str = ""):
-    status = show if show in ("escalated", "abandoned", "completed") else None
+    status = show if show in ("escalated", "abandoned", "dropped", "completed") else None
     async with db_session(request) as db:
         rows = await recent_calls(db, staff.business, status=status)
         live = await recent_calls(db, staff.business, status="active", limit=10)
@@ -366,8 +426,16 @@ def _csv(text: str, lower: bool = False) -> list[str]:
 async def _save_item(request: Request, staff: StaffSession, item_id: int | None):
     form = await request.form()
     v = {k: str(form.get(k) or "") for k in ("name", "price", "category_id", "new_category", "description",
-                                             "tags", "aliases", "options", "available", "external_id")}
+                                             "tags", "aliases", "options", "available", "external_id",
+                                             "remove_photo")}
     errors: list[str] = []
+    store = request.app.state.services.media
+    photo, upload = None, form.get("photo")
+    if upload is not None and getattr(upload, "filename", ""):
+        try:
+            photo = process_photo(await upload.read(MAX_UPLOAD_BYTES + 1))
+        except PhotoError as exc:
+            errors.append(f"{exc} (Choose the photo again after fixing the rest.)")
     name = v["name"].strip()
     if not name:
         errors.append("Name is required.")
@@ -400,6 +468,18 @@ async def _save_item(request: Request, staff: StaffSession, item_id: int | None)
                 category_id = category.id
         if errors:
             return await _item_form(request, staff, item, v, errors, status_code=422)
+        new_photo = None
+        if photo is not None:
+            key, thumb_key = new_keys(business_id)
+            try:
+                await store.put(key, photo.full, "image/jpeg")
+                await store.put(thumb_key, photo.thumb, "image/jpeg")
+            except Exception:  # noqa: BLE001 - storage unreachable; keep the form
+                log.exception("Photo upload failed")
+                return await _item_form(request, staff, item, v, [
+                    "We couldn't save the photo just now. Try again in a minute."], status_code=503)
+            new_photo = CatalogItemPhoto(business_id=business_id, key=key, thumb_key=thumb_key,
+                                         width=photo.width, height=photo.height, position=0)
 
         if category_id == "new":
             count = await db.scalar(select(func.count()).select_from(CatalogCategory).where(
@@ -417,6 +497,11 @@ async def _save_item(request: Request, staff: StaffSession, item_id: int | None)
         item.external_id = v["external_id"].strip()[:80] or None
         item.tags, item.aliases = _csv(v["tags"], lower=True), _csv(v["aliases"])
         item.is_available = bool(v["available"])
+        old_keys: list[str] = []
+        if new_photo is not None or v["remove_photo"]:
+            # One photo per item for now: a new one replaces the old.
+            old_keys = [k for p in item.photos for k in (p.key, p.thumb_key)]
+            item.photos = [new_photo] if new_photo is not None else []
         item.modifier_groups = [
             ModifierGroup(name=g.name, min_select=g.min_select, max_select=g.max_select,
                           modifiers=[Modifier(name=o, price_delta_cents=cents) for o, cents, _ in g.options])
@@ -424,6 +509,7 @@ async def _save_item(request: Request, staff: StaffSession, item_id: int | None)
         ]
         await db.commit()
         saved_id = item.id
+    await delete_quietly(store, old_keys)
     return go(f"/app/catalog?saved={saved_id}#item-{saved_id}")
 
 
@@ -431,9 +517,12 @@ async def _save_item(request: Request, staff: StaffSession, item_id: int | None)
 async def delete_item(request: Request, item_id: int, staff: StaffSession = Depends(current_owner)):
     async with db_session(request) as db:
         item = await db.get(CatalogItem, item_id)
+        old_keys: list[str] = []
         if item is not None and item.business_id == staff.business.id:
+            old_keys = [k for p in item.photos for k in (p.key, p.thumb_key)]
             await db.delete(item)
             await db.commit()
+    await delete_quietly(request.app.state.services.media, old_keys)
     return go("/app/catalog")
 
 

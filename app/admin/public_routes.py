@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from sqlalchemy import select
 
 from app.admin.common import db_session, local, templates
+from app.business_hours import clock_time
 from app.business_types import get_type
 from app.db.models import Business, Order, PhoneNumber
 
@@ -15,7 +16,7 @@ STEPS = ("confirmed", "in_progress", "ready", "completed")
 @router.get("/o/{token}")
 async def order_status(request: Request, token: str):
     order = business = number = None
-    if 16 <= len(token) <= 40:
+    if 10 <= len(token) <= 40:
         async with db_session(request) as db:
             order = await db.scalar(select(Order).where(Order.public_token == token))
             if order is not None:
@@ -29,7 +30,7 @@ async def order_status(request: Request, token: str):
         # TemplateResponse, not render(): no session cookie for callers.
         response = templates.TemplateResponse(request, "public/order_status.html", {
             "o": order, "b": business, "btype": btype, "steps": STEPS, "reached": reached, "phone": number,
-            "placed": local(order.confirmed_at, business)})
+            "placed": local(order.confirmed_at, business), "ready_around": clock_time(order.ready_by, business)})
     # Private to whoever has the link: never cached or indexed.
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Robots-Tag"] = "noindex"

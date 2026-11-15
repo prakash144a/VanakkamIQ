@@ -11,7 +11,7 @@
 
 {{ error_list(errors) }}
 
-<form method="post" action="{{ '/app/catalog/items/' ~ item.id if item else '/app/catalog/items' }}" class="stack" novalidate>
+<form method="post" action="{{ '/app/catalog/items/' ~ item.id if item else '/app/catalog/items' }}" class="stack" enctype="multipart/form-data" novalidate>
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <section class="card">
     <div class="grid-2">
@@ -62,6 +62,19 @@
       <span class="hint">One group per line. <code>*</code> = the caller must choose one; <code>(up to 2)</code> = several allowed; <code>+1.50</code> = extra charge.</span>
     </div>
     <label class="check"><input type="checkbox" name="available" {% if v.get('available') %}checked{% endif %}> Available today</label>
+  </section>
+  <section class="card" aria-labelledby="photo-h">
+    <h2 id="photo-h">Photo</h2>
+    {% set current = item.photos[0] if item and item.photos else None %}
+    <div class="photo-field">
+      {% if current %}<img class="photo-preview" src="/media/{{ current.thumb_key }}" alt="Current photo of {{ item.name }}" width="160" height="160">{% endif %}
+      <div class="field">
+        <label for="photo">{{ 'Replace the photo' if current else 'Add a photo' }}</label>
+        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+        <span class="hint">JPEG, PNG or WebP, up to 10 MB. A clear photo of the dish on a plain background works best. Location and other phone details are removed.</span>
+        {% if current %}<label class="check"><input type="checkbox" name="remove_photo" {% if v.get('remove_photo') %}checked{% endif %}> Remove the photo</label>{% endif %}
+      </div>
+    </div>
   </section>
   <div class="row" style="justify-content:space-between">
     <div class="row">

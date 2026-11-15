@@ -6,7 +6,7 @@ they are kept so existing databases need no renames. The Python names are the ge
 
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, true
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -36,6 +36,18 @@ class Business(Base):
     closures: Mapped[list] = mapped_column(default=list, server_default="[]")
     persona: Mapped[str | None] = mapped_column(Text)  # tone / personality notes for the AI
     greeting: Mapped[str | None] = mapped_column(Text)  # optional custom opening line
+    # Said at the start of every call (callers are told it's an AI and the call is transcribed).
+    # Businesses may reword it; empty means the standard wording. It can't be switched off.
+    call_notice: Mapped[str | None] = mapped_column(Text)
+    # Staff paused taking orders (busy kitchen, out of stock); None = taking orders
+    orders_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The dedicated phone line add-on: none | requested | setting_up | active | paused | cancelled.
+    # Only "active" lines answer calls; a business without one is listed on VanakkamIQ only.
+    phone_line: Mapped[str] = mapped_column(String(20), default="active", server_default="active")
+    # Takes orders through the VanakkamIQ common number (calls now; WhatsApp and SMS later)
+    listed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    latitude: Mapped[float | None] = mapped_column(Float)  # for "near me" (from the address, or set by hand)
+    longitude: Mapped[float | None] = mapped_column(Float)
     language: Mapped[str] = mapped_column(String(20), default="en-US")
     voice: Mapped[str] = mapped_column(String(40), default="marin")
     model: Mapped[str | None] = mapped_column(String(80))  # per-business model override
@@ -49,6 +61,14 @@ class Business(Base):
     takes_orders: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     offers_pickup: Mapped[bool] = mapped_column(Boolean, default=True)
     offers_delivery: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Customer texts (sent from VanakkamIQ's shared number); each can be switched off per business
+    sms_order_confirmed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    sms_order_ready: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    sms_order_cancelled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # Approximate minutes from order confirmation to ready; sets each order's ready_by
+    prep_minutes: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
+    # A call cut off before the caller heard their order number goes to Return calls
+    callback_on_drop: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     tax_rate_bps: Mapped[int] = mapped_column(Integer, default=0)  # 887 = 8.87%
     large_order_cents: Mapped[int | None] = mapped_column(Integer)  # above this, involve staff
     transcript_retention_days: Mapped[int | None] = mapped_column(Integer)  # None = keep
@@ -153,6 +173,25 @@ class CatalogItem(Base):
     modifier_groups: Mapped[list["ModifierGroup"]] = relationship(
         lazy="selectin", cascade="all, delete-orphan", order_by="ModifierGroup.id"
     )
+    photos: Mapped[list["CatalogItemPhoto"]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", order_by="CatalogItemPhoto.position"
+    )
+
+
+class CatalogItemPhoto(Base):
+    """A photo of a catalog item, stored in blob storage (app/media.py). One per item for now."""
+
+    __tablename__ = "menu_item_photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("menu_items.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(200))  # full size, up to 1200 px
+    thumb_key: Mapped[str] = mapped_column(String(200))  # 320 px
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ModifierGroup(Base):
@@ -188,6 +227,57 @@ class Faq(Base):
     answer: Mapped[str] = mapped_column(Text)
 
 
+class Person(Base):
+    """A caller across VanakkamIQ: one per phone number. Only the name is shared between a restaurant's
+    own line and the VanakkamIQ platform (app/core/people.py)."""
+
+    __tablename__ = "people"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    phone: Mapped[str] = mapped_column(String(20), unique=True)
+    name: Mapped[str | None] = mapped_column(String(120))  # the latest name they confirmed, anywhere
+    name_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    preferred_language: Mapped[str | None] = mapped_column(String(20))
+    # Sent STOP on WhatsApp or SMS: no messages outside a conversation they start
+    messaging_opt_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Where they order from (shared on WhatsApp or given as an address / ZIP); confirmed on later orders
+    address: Mapped[str | None] = mapped_column(String(300))
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    # Referrals (Phase 6): their own invite code, and who invited them
+    referral_code: Mapped[str | None] = mapped_column(String(12), unique=True)
+    referred_by_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CreditEntry(Base):
+    """VanakkamIQ order credit, as a ledger: earned (+) and spent (-) amounts (app/core/referrals.py)."""
+
+    __tablename__ = "credit_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    amount_cents: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(20))  # signup | referral | referral_2 | redeemed
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | released | void
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
+    source_person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))  # whose order earned it
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InboundMessage(Base):
+    """Every WhatsApp / SMS message id seen once: a webhook delivered twice is handled once."""
+
+    __tablename__ = "inbound_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(20))
+    external_id: Mapped[str] = mapped_column(String(200), unique=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Customer(Base):
     __tablename__ = "customers"
     __table_args__ = (UniqueConstraint("business_id", "phone"),)
@@ -195,6 +285,7 @@ class Customer(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     phone: Mapped[str] = mapped_column(String(20))
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"), index=True)
     name: Mapped[str | None] = mapped_column(String(120))
     preferred_language: Mapped[str | None] = mapped_column(String(20))
     notes: Mapped[str | None] = mapped_column(Text)
@@ -208,7 +299,13 @@ class Conversation(Base):
     __tablename__ = "conversations"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    # None: a call to the VanakkamIQ common number. Its transcript stays with VanakkamIQ even after
+    # the caller orders from a restaurant (the order carries the restaurant).
+    business_id: Mapped[int | None] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(20), default="restaurant_line", server_default="restaurant_line")
+    # Chats (WhatsApp, SMS): what carries over between messages, and when the last one came
+    state: Mapped[dict | None] = mapped_column(JSON)
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id", ondelete="SET NULL"))
     channel: Mapped[str] = mapped_column(String(20), default="voice")
     provider: Mapped[str] = mapped_column(String(40), default="openai_realtime")
@@ -218,7 +315,8 @@ class Conversation(Base):
     # or "only active business" when no header carried it (see CallManager.route_call).
     dialed_number: Mapped[str | None] = mapped_column(String(20))
     routed_by: Mapped[str | None] = mapped_column(String(40))
-    # active | completed | escalated | abandoned | failed
+    # active | completed | escalated | abandoned (AI ended it, order unfinished) | dropped (cut off
+    # before the caller heard their order number) | failed
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)
     summary: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -250,9 +348,13 @@ class Order(Base):
     conversation_id: Mapped[int | None] = mapped_column(ForeignKey("conversations.id", ondelete="SET NULL"))
     customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id", ondelete="SET NULL"))
     number: Mapped[int | None] = mapped_column(Integer)  # assigned on confirm
+    # Where it came from: restaurant_line (its own number) | vanakkamiq (the common number); and how
+    source: Mapped[str] = mapped_column(String(20), default="restaurant_line", server_default="restaurant_line")
+    channel: Mapped[str] = mapped_column(String(20), default="call", server_default="call")  # call | sms | whatsapp | whatsapp_call
     # draft | confirmed | in_progress | ready | completed | cancelled
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
     status_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ready_by: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # confirmed_at + prep time
     # Unguessable id for the caller's order-status link
     public_token: Mapped[str | None] = mapped_column(String(40), index=True, unique=True)
     fulfillment: Mapped[str] = mapped_column(String(20), default="pickup")  # pickup | delivery
@@ -290,11 +392,13 @@ class Handoff(Base):
     __tablename__ = "handoffs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    business_id: Mapped[int] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    # None: a message for VanakkamIQ itself (from the common number, about no particular restaurant)
+    business_id: Mapped[int | None] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
     reason: Mapped[str] = mapped_column(Text)
     # transferring | callback_requested | failed
     outcome: Mapped[str] = mapped_column(String(30))
+    kind: Mapped[str | None] = mapped_column(String(20))  # "dropped": the call was cut off mid-order
     target: Mapped[str | None] = mapped_column(String(60))
     callback_name: Mapped[str | None] = mapped_column(String(120))
     callback_phone: Mapped[str | None] = mapped_column(String(20))

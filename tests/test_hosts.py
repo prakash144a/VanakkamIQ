@@ -22,10 +22,10 @@ def test_routing_rules(tmp_path):
     assert redirect_for(s, OWNER, "GET", "/") == "/app"
     assert redirect_for(s, ADMIN, "GET", "/platform/usage") is None
     assert redirect_for(s, OWNER, "GET", "/app/orders") is None
-    assert redirect_for(s, OWNER, "GET", "/o/abc") is None
+    assert redirect_for(s, OWNER, "GET", "/o/abc") is None  # order pages aren't moved anywhere
     assert redirect_for(s, OWNER, "GET", "/platform", "days=7") == f"https://{ADMIN}/platform?days=7"
     assert redirect_for(s, ADMIN, "GET", "/app/login") == f"https://{OWNER}/app/login"
-    assert redirect_for(s, ADMIN, "GET", "/o/tok") == f"https://{OWNER}/o/tok"
+    assert redirect_for(s, ADMIN, "GET", "/o/tok") is None
     # The default Azure address sends people to the right domain, but keeps webhook and health checks.
     default = "vanakkamiq.azurecontainerapps.io"
     assert redirect_for(s, default, "GET", "/app") == f"https://{OWNER}/app"

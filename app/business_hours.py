@@ -15,6 +15,16 @@ def local_now(business: Business, now: datetime | None = None) -> datetime:
     return now.astimezone(tz) if now else datetime.now(tz)
 
 
+def clock_time(moment: datetime | None, business: Business) -> str:
+    """'7:15 PM' in the business's timezone (empty when unknown)."""
+    if moment is None:
+        return ""
+    if moment.tzinfo is None:  # SQLite returns naive UTC
+        from datetime import timezone as _tz
+        moment = moment.replace(tzinfo=_tz.utc)
+    return moment.astimezone(ZoneInfo(business.timezone)).strftime("%I:%M %p").lstrip("0")
+
+
 def closure_on(business: Business, day: date) -> dict | None:
     """The closure (holiday) covering this local date, if any."""
     iso = day.isoformat()

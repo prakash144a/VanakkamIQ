@@ -37,7 +37,7 @@
       <h2 id="orders-h">Orders</h2>
       {% for row in orders %}
       <div class="menu-item">
-        <span><strong>#{{ row.o.number }}</strong> · {{ row.when.strftime('%b %d') if row.when else '' }} · {{ row.o.items | map(attribute='name') | join(', ') }}</span>
+        <span><strong>#{{ row.o.number }}</strong> · {{ row.when.strftime('%b %d') if row.when else '' }} · {{ row.o.items | map(attribute='name') | join(', ') }} <span class="chip chip-source {{ 'chip-viq' if row.o.source == 'vanakkamiq' }}">{{ order_badge(row.o.source, row.o.channel) }}</span></span>
         <span>{{ format_money(row.o.total_cents, b.currency) }}</span>
       </div>
       {% else %}<p class="muted">No orders yet.</p>{% endfor %}

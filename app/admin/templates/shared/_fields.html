@@ -78,12 +78,25 @@
 {%- endmacro %}
 
 {% macro ordering() -%}
+<div class="field">
+  <span class="label">Text customers</span>
+  <label class="check check-block"><input type="checkbox" name="sms_order_confirmed" {{ checked('sms_order_confirmed') }}>
+    <span><strong>When the order is confirmed</strong><br><span class="muted small">One short text with the order number, total and a link to follow the order.</span></span></label>
+  <label class="check check-block"><input type="checkbox" name="sms_order_ready" {{ checked('sms_order_ready') }}>
+    <span><strong>When the order is ready</strong><br><span class="muted small">Sent when staff tap "Mark ready" on the orders board.</span></span></label>
+  <label class="check check-block"><input type="checkbox" name="sms_order_cancelled" {{ checked('sms_order_cancelled') }}>
+    <span><strong>When an order is cancelled</strong><br><span class="muted small">Sent when staff cancel an order on the orders board, at any stage.</span></span></label>
+  <span class="hint">Texts come from VanakkamIQ's number and start with your business name. Each one is a single text message.</span>
+</div>
+<label class="check check-block"><input type="checkbox" name="callback_on_drop" {{ checked('callback_on_drop') }}>
+  <span><strong>Call back when a call is cut off mid-order</strong><br><span class="muted small">If a call drops (bad signal, phone out of range) before the caller hears their order number, it goes to Return calls, and the AI mentions it if they call again.</span></span></label>
 <div class="row">
   <span class="label">Customers can choose:</span>
   <label class="check"><input type="checkbox" name="offers_pickup" {{ checked('offers_pickup') }}> Pickup</label>
   <label class="check"><input type="checkbox" name="offers_delivery" {{ checked('offers_delivery') }}> Delivery</label>
 </div>
 <div class="grid-2">
+  {{ text('prep_minutes', 'Preparation time (minutes)', placeholder='20', attrs='inputmode="numeric"', hint='About how long a new order takes to be ready. The AI tells callers "ready in about 20 minutes", and answers "when will it be ready?" from it.') }}
   {{ text('tax_rate', 'Sales tax (%)', placeholder='8.875', attrs='inputmode="decimal"') }}
   {{ text('large_order', 'Large-order amount ($)', hint='Above this, the AI offers to bring in a team member. Leave blank for no limit.', placeholder='250', attrs='inputmode="decimal"') }}
 </div>
@@ -124,6 +137,11 @@
   <label for="greeting">Greeting (optional)</label>
   <input id="greeting" name="greeting" type="text" maxlength="300" value="{{ v.get('greeting', '') }}" placeholder="Vanakkam! Thanks for calling. How can I help you today?">
   <span class="hint">How the AI opens each call. Returning callers are still greeted by name.</span>
+</div>
+<div class="field">
+  <label for="call_notice">Call notice</label>
+  <input id="call_notice" name="call_notice" type="text" maxlength="200" value="{{ v.get('call_notice', '') }}" placeholder="I'm the AI assistant, and this call is transcribed to help us serve you.">
+  <span class="hint">Said right after the greeting on every call, so callers know they're talking to an AI and the call is transcribed (many states require telling callers). You can reword it, but it's always said. Leave empty for the standard wording.</span>
 </div>
 <div class="field">
   <label for="persona">Personality notes (optional)</label>

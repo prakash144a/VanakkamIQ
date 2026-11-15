@@ -20,8 +20,8 @@
       {% endfor %}
     </ol>
     <p class="status-now" role="status">
-      {% if o.status == 'confirmed' %}We've got your order.
-      {% elif o.status == 'in_progress' %}We're working on your order now.
+      {% if o.status == 'confirmed' %}We've got your order.{% if ready_around %} Expected ready around {{ ready_around }}.{% endif %}
+      {% elif o.status == 'in_progress' %}We're working on your order now.{% if ready_around %} Expected ready around {{ ready_around }}.{% endif %}
       {% elif o.status == 'ready' %}{{ "It's on its way!" if o.fulfillment == 'delivery' else "It's ready! See you soon." }}
       {% else %}All done. Thank you{{ ', ' ~ o.customer_name if o.customer_name }}!{% endif %}
     </p>

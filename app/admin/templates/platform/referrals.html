@@ -1,0 +1,32 @@
+{% extends "platform/base.html" %}
+{% set section = 'referrals' %}
+{% block title %}Referrals · VanakkamIQ Platform{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="stack" style="gap:4px">
+    <h1>Referrals and credits</h1>
+    <p class="muted">{% if enabled %}The programme is on.{% else %}The programme is off (<code>REFERRALS_ENABLED</code>). Turn it on after the terms' legal review.{% endif %} Credit is VanakkamIQ order credit; it can be spent once paying in the chat is available.</p>
+  </div>
+</div>
+<div class="grid-3">
+  <section class="card"><span class="muted small">Outstanding credit</span><strong class="big">{{ format_money(outstanding, 'USD') }}</strong><span class="muted small">released, not yet spent</span></section>
+  <section class="card"><span class="muted small">Waiting</span><strong class="big">{{ format_money(pending, 'USD') }}</strong><span class="muted small">sign-up credit until a first order</span></section>
+  <section class="card"><span class="muted small">Invited customers</span><strong class="big">{{ invited }}</strong><span class="muted small">{{ format_money(redeemed, 'USD') }} spent so far</span></section>
+</div>
+<section class="card" aria-labelledby="ledger-h">
+  <h2 id="ledger-h">By kind</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Kind</th><th scope="col">Status</th><th scope="col" class="num">Entries</th><th scope="col" class="num">Amount</th></tr></thead>
+    <tbody>{% for (kind, status), (n, cents) in totals|dictsort %}<tr><td>{{ kind }}</td><td>{{ status }}</td><td class="num">{{ n }}</td><td class="num">{{ format_money(cents, 'USD') }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No credits yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="card" aria-labelledby="top-h">
+  <h2 id="top-h">Top referrers</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Customer</th><th scope="col" class="num">Rewards</th><th scope="col" class="num">Earned</th></tr></thead>
+    <tbody>{% for phone, name, n, cents in top %}<tr><td>{{ name or 'Customer' }} · {{ phone }}</td><td class="num">{{ n }}</td><td class="num">{{ format_money(cents, 'USD') }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">Nobody yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

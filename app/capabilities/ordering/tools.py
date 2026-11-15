@@ -1,49 +1,76 @@
-"""Ordering tools: find items, build the order, read it back, confirm it."""
+"""Ordering tools for the voice agent: thin wrappers over the common ordering core (app/core/ordering.py).
+
+The core decides; these turn its results and refusals into what the AI should say on a call.
+"""
 
 from app.agent.tools import Tool, ToolContext, schema
-from app.business_hours import is_open
+from app.business_hours import clock_time
 from app.business_types import get_type
 from app.capabilities.ordering import orders
-from app.capabilities.ordering.catalog import item_view, load_catalog, resolve_modifiers, search_items
-from app.db.models import Business, CatalogItem
+from app.capabilities.ordering.catalog import item_view
+from app.core import ordering as core
+from app.core.ordering import MAX_QUANTITY, Cart, OrderingError
+from app.db.models import Business
 from app.money import format_money
 
-MAX_QUANTITY = 50
+PAUSED = ("The restaurant just paused taking orders. Apologize, say they're not taking orders right now, offer to "
+          "take a message, and suggest calling back a little later.")
+
+# What the AI is told when the core refuses something.
+SAY = {
+    "closed": "We're closed, so orders can't be taken now. Share the opening hours.",
+    "paused": PAUSED,
+    "quantity": f"Quantity must be between 1 and {MAX_QUANTITY}.",
+    "unknown_item": "Unknown item_id. Use search_catalog first.",
+    "no_open_order": "There is no open order.",
+    "unknown_line": "Unknown line_id. Call review_order to see the lines.",
+    "bad_fulfillment": "fulfillment must be pickup or delivery.",
+    "needs_address": "Ask for the delivery address first.",
+    "needs_name": "Ask for the caller's name first.",
+    "no_delivery": "We don't deliver. Offer pickup instead.",
+    "no_pickup": "We only deliver. Ask for the delivery address.",
+    "pickup_only": "Orders through VanakkamIQ are pickup only for now. Offer pickup.",
+}
+
+
+def _refused(exc: OrderingError) -> dict:
+    if exc.code == "needs_options":
+        return {"ok": False, "needs": exc.detail}
+    if exc.code == "unavailable":
+        return {"ok": False, "error": f"{exc.detail} is unavailable today. Suggest something similar."}
+    return {"ok": False, "error": SAY.get(exc.code, exc.code)}
+
+
+def cart_for(ctx: ToolContext) -> Cart:
+    """The caller's cart on this call: a restaurant's own line, by phone."""
+    return Cart(business_id=ctx.business_id, source=ctx.source, channel=ctx.channel,
+                conversation_id=ctx.conversation_id, customer_phone=ctx.caller_phone,
+                customer_id=ctx.customer_id, order_id=ctx.state.get("order_id"))
 
 
 async def search_catalog(ctx: ToolContext, args: dict) -> dict:
     async with ctx.session_factory() as db:
         business = await db.get(Business, ctx.business_id)
-        items = await load_catalog(db, ctx.business_id)
-    matches = search_items(items, args.get("query", ""))
+        matches = await core.search(db, ctx.business_id, args.get("query", ""))
     if not matches:
         return {"ok": True, "matches": [], "note": "Nothing matches. Say so and suggest close alternatives."}
-    return {"ok": True, "matches": [item_view(item, business.currency) for item, _ in matches]}
+    return {"ok": True, "matches": [item_view(item, business.currency) for item in matches]}
 
 
 async def add_to_order(ctx: ToolContext, args: dict) -> dict:
-    quantity = int(args.get("quantity") or 1)
-    if not 1 <= quantity <= MAX_QUANTITY:
-        return {"ok": False, "error": f"Quantity must be between 1 and {MAX_QUANTITY}."}
+    cart = cart_for(ctx)
     async with ctx.session_factory() as db:
         business = await db.get(Business, ctx.business_id)
-        if not is_open(business):
-            return {"ok": False, "error": "We're closed, so orders can't be taken now. Share the opening hours."}
-        item = await db.get(CatalogItem, int(args["item_id"]))
-        if item is None or item.business_id != ctx.business_id:
-            return {"ok": False, "error": "Unknown item_id. Use search_catalog first."}
-        if not item.is_available:
-            return {"ok": False, "error": f"{item.name} is unavailable today. Suggest something similar."}
-        modifiers, problems = resolve_modifiers(item, args.get("options") or [])
-        if problems:
-            return {"ok": False, "needs": problems}
-        order = await orders.get_or_create_draft(db, ctx)
-        orders.add_line(order, item, quantity, modifiers, args.get("special_instructions"))
-        orders.recalc(order, business.tax_rate_bps)
-        await db.flush()
+        try:
+            quantity = int(args.get("quantity") or 1)
+            order, item = await core.add_item(db, cart, business, int(args["item_id"]), quantity,
+                                              args.get("options") or [], args.get("special_instructions"))
+        except OrderingError as exc:
+            return _refused(exc)
         view = orders.order_view(order, business.currency)
         large = business.large_order_cents and order.total_cents > business.large_order_cents
         await db.commit()
+    ctx.state["order_id"] = cart.order_id
     result = {"ok": True, "added": f"{quantity} x {item.name}", "order": view}
     if large:
         result["note"] = "This is now a large order. After reviewing it, offer a team member to confirm it (as your rules for bringing in a person say)."
@@ -53,24 +80,13 @@ async def add_to_order(ctx: ToolContext, args: dict) -> dict:
 async def update_order_item(ctx: ToolContext, args: dict) -> dict:
     async with ctx.session_factory() as db:
         business = await db.get(Business, ctx.business_id)
-        order = await orders.current_order(db, ctx)
-        if order is None or order.status != "draft":
-            return {"ok": False, "error": "There is no open order."}
-        line = next((li for li in order.items if li.id == int(args["line_id"])), None)
-        if line is None:
-            return {"ok": False, "error": "Unknown line_id. Call review_order to see the lines."}
-        if "quantity" in args and args["quantity"] is not None:
-            quantity = int(args["quantity"])
-            if quantity <= 0:
-                order.items.remove(line)
-            elif quantity > MAX_QUANTITY:
-                return {"ok": False, "error": f"Quantity must be at most {MAX_QUANTITY}."}
-            else:
-                orders.set_quantity(line, quantity)
-        if args.get("special_instructions") is not None and line in order.items:
-            line.special_instructions = args["special_instructions"] or None
-        orders.recalc(order, business.tax_rate_bps)
-        await db.flush()
+        quantity = args.get("quantity")
+        try:
+            order = await core.change_line(db, cart_for(ctx), business, int(args["line_id"]),
+                                           quantity=int(quantity) if quantity is not None else None,
+                                           instructions=args.get("special_instructions"))
+        except OrderingError as exc:
+            return _refused(exc)
         view = orders.order_view(order, business.currency)
         await db.commit()
     return {"ok": True, "order": view}
@@ -83,60 +99,61 @@ async def remove_from_order(ctx: ToolContext, args: dict) -> dict:
 async def review_order(ctx: ToolContext, args: dict) -> dict:
     async with ctx.session_factory() as db:
         business = await db.get(Business, ctx.business_id)
-        order = await orders.current_order(db, ctx)
+        order = await core.current(db, cart_for(ctx))
         if order is None or not order.items:
             return {"ok": True, "order": None, "note": "The order is empty."}
-        return {"ok": True, "order": orders.order_view(order, business.currency)}
+        return {"ok": True, "order": orders.order_view(order, business.currency),
+                "read_back": "One short sentence: the items with their options, then the total. "
+                             "No line prices, subtotal or tax unless the caller asks."}
 
 
 async def confirm_order(ctx: ToolContext, args: dict) -> dict:
     if not args.get("caller_confirmed_readback"):
         return {"ok": False, "error": "First read back every item and the total, and get a clear yes from the caller."}
     fulfillment = args.get("fulfillment", "pickup")
-    if fulfillment not in ("pickup", "delivery"):
-        return {"ok": False, "error": "fulfillment must be pickup or delivery."}
-    if fulfillment == "delivery" and not args.get("delivery_address"):
-        return {"ok": False, "error": "Ask for the delivery address first."}
     name = (args.get("customer_name") or "").strip()
-    if not name:
-        return {"ok": False, "error": "Ask for the caller's name first."}
-
     async with ctx.session_factory() as db:
         business = await db.get(Business, ctx.business_id)
-        if fulfillment == "delivery" and not business.offers_delivery:
-            return {"ok": False, "error": "We don't deliver. Offer pickup instead."}
-        if fulfillment == "pickup" and not business.offers_pickup:
-            return {"ok": False, "error": "We only deliver. Ask for the delivery address."}
-        order = await orders.current_order(db, ctx)
-        if order is None or order.status != "draft" or not order.items:
-            return {"ok": False, "error": "There is no open order to confirm."}
-        await orders.confirm(
-            db, order, customer_name=name, fulfillment=fulfillment,
-            delivery_address=args.get("delivery_address"), requested_time=args.get("requested_time"),
-            notes=args.get("notes"),
-        )
+        try:
+            order = await core.place(db, cart_for(ctx), business, customer_name=name, fulfillment=fulfillment,
+                                     delivery_address=args.get("delivery_address"),
+                                     requested_time=args.get("requested_time"), notes=args.get("notes"))
+        except OrderingError as exc:
+            if exc.code == "no_open_order":
+                return {"ok": False, "error": "There is no open order to confirm."}
+            return _refused(exc)
         await db.commit()
-        view = orders.order_view(order, business.currency)
 
     ctx.state["customer_name"] = name
     ctx.state["confirmed_order_id"] = order.id
-    await ctx.notifier.order_confirmed(business, order)
-    ctx.bus.publish(ctx.business_id, {
-        "type": "order.confirmed", "order_id": order.id, "number": order.number,
-        "conversation_id": ctx.conversation_id, "total": view["total"],
-    })
-    text_note = " and that a text with the order details and a status link is on its way" if order.customer_phone else ""
+    await core.announce(order, business, ctx.notifier, ctx.bus)
+    ready_around = clock_time(order.ready_by, business)
+    texting = (ctx.channel == "call" and order.customer_phone and business.sms_order_confirmed is not False
+               and ctx.notifier.can_text(business))
+    when = "out for delivery" if fulfillment == "delivery" else "ready"
+    say = f"You're all set, {name}! Order {order.number}, {when} around {ready_around}."
+    if texting:
+        say += " We'll text you a link to follow it."
+    elif ctx.channel != "call" and (link := ctx.notifier.status_link(order)):
+        say += f" Follow it here: {link}"
     return {
         "ok": True,
         "order_number": order.number,
         "total": format_money(order.total_cents, business.currency),
-        "instruction": f"Tell the caller their order number and total{text_note}. Then ask if there's anything else.",
+        "ready_in_minutes": business.prep_minutes or 20,
+        "ready_around": ready_around,
+        "instruction": (f'Say this, naturally, and nothing more: "{say} Anything else?" Don\'t repeat the items or '
+                        "the total. If they asked for a later time, say that time instead. Then wait for their answer."),
     }
 
 
-def ordering_tools(business: Business) -> list[Tool]:
-    noun = get_type(business.business_type).item
-    modes = [m for m, on in (("pickup", business.offers_pickup), ("delivery", business.offers_delivery)) if on] or ["pickup"]
+def ordering_tools(business: Business | None) -> list[Tool]:
+    """business=None: the VanakkamIQ common number, before a restaurant is chosen (generic wording)."""
+    if business is None:
+        noun, modes = "item", ["pickup", "delivery"]
+    else:
+        noun = get_type(business.business_type).item
+        modes = [m for m, on in (("pickup", business.offers_pickup), ("delivery", business.offers_delivery)) if on] or ["pickup"]
     return [
         Tool("search_catalog", f"Find a {noun} by what the caller said. Use before adding anything to the order.",
              schema({"query": {"type": "string", "description": f"The {noun} as the caller said it"}}, ["query"]),

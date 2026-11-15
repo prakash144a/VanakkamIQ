@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.business_hours import closures_text, is_open
 from app.business_types import TYPES, get_type, status_label
-from app.db.models import Business, Conversation, ConversationEvent, Faq, Handoff, Order
+from app.db.models import Business, Conversation, ConversationEvent, Customer, Faq, Handoff, Order
 from app.notify.sms import Notifier
 from app.retention import DELETED_NOTE, purge_old_transcripts
 from tests.test_call_flow import ACCEPT, end_call, start_call
@@ -76,6 +76,21 @@ async def test_custom_greeting_is_used(services):
     respx.post(url__regex=ACCEPT).mock(return_value=httpx.Response(200))
     _, task, conn = await start_call(services, "rtc_g", "+15559870000")
     assert "Vanakkam, Demo Kitchen here." in conn.responses[0]
+    assert "this call is transcribed" in conn.responses[0]  # the notice is always said
+    await end_call(conn, task)
+
+
+@respx.mock
+async def test_reworded_call_notice_is_said_to_returning_callers_too(services):
+    async with services.session_factory() as db:
+        business = await db.scalar(select(Business))
+        business.call_notice = "You're speaking with our AI helper; we keep a written record of this call."
+        db.add(Customer(business_id=business.id, phone="+15559870001", name="Meena"))
+        await db.commit()
+    respx.post(url__regex=ACCEPT).mock(return_value=httpx.Response(200))
+    _, task, conn = await start_call(services, "rtc_n", "+15559870001")
+    assert "Vanakkam, Meena!" in conn.responses[0]
+    assert "we keep a written record of this call" in conn.responses[0]
     await end_call(conn, task)
 
 

@@ -29,6 +29,7 @@
   <ul class="catalog-list">
     {% for item in items %}
     <li class="catalog-item {{ 'is-off' if not item.is_available }}" id="item-{{ item.id }}">
+      {% if item.photos %}<img class="catalog-thumb" src="/media/{{ item.photos[0].thumb_key }}" alt="" width="48" height="48" loading="lazy">{% endif %}
       <div class="catalog-main">
         <strong>{{ item.name }}</strong> <span>{{ format_money(item.price_cents, b.currency) }}</span>
         <div class="muted small">

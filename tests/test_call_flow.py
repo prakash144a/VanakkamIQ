@@ -8,7 +8,7 @@ import respx
 from sqlalchemy import select
 
 from app.db.models import Business, Conversation, ConversationEvent, Customer, Handoff, Order
-from app.voice.base import CallerTranscript, Closed, ResponseDone
+from app.voice.base import CallerTranscript, Closed, PlaybackFinished, ResponseDone
 from tests.conftest import sip_headers
 
 ACCEPT = r"https://api\.openai\.com/v1/realtime/calls/.+/accept"
@@ -27,6 +27,19 @@ async def start_call(services, call_id: str, from_number: str, **kw):
 async def end_call(conn, task):
     await conn.push(Closed())
     await asyncio.wait_for(task, timeout=5)
+
+
+async def heard_order_number(conn):
+    """The AI said the order-number line and it finished playing."""
+    await conn.push(ResponseDone(had_tool_calls=True))
+    await conn.push(ResponseDone(had_tool_calls=False))
+    await conn.push(PlaybackFinished())
+
+
+async def ai_says_goodbye(conn):
+    await conn.call_tool("end_call")
+    await conn.push(ResponseDone(had_tool_calls=True))
+    await conn.push(ResponseDone(had_tool_calls=False))
 
 
 @respx.mock
@@ -61,6 +74,9 @@ async def test_new_caller_places_pickup_order(services):
     confirmed = await conn.call_tool("confirm_order", customer_name="Priya", fulfillment="pickup",
                                      requested_time="7:15 PM", caller_confirmed_readback=True)
     assert confirmed["ok"] is True and confirmed["order_number"] == 1001
+    assert confirmed["ready_in_minutes"] == 20
+    assert "You're all set, Priya! Order 1001, ready around" in confirmed["instruction"]
+    assert confirmed["total"] not in confirmed["instruction"]  # the total was already in the read-back
     await conn.push(ResponseDone(had_tool_calls=True))
 
     await conn.call_tool("end_call")
@@ -81,7 +97,7 @@ async def test_new_caller_places_pickup_order(services):
         order = await db.scalar(select(Order))
         assert order.status == "confirmed" and order.customer_id == customer.id
     texts = dict(services.notifier.sent)
-    assert "Order #1001 confirmed" in texts["+15551230000"]
+    assert "order #1001 confirmed" in texts["+15551230000"] and len(texts["+15551230000"]) <= 160
 
 
 @respx.mock
@@ -91,7 +107,12 @@ async def test_returning_caller_gets_personal_greeting(services):
     found = await conn.call_tool("search_catalog", query="mango lassi")
     await conn.call_tool("add_to_order", item_id=found["matches"][0]["item_id"], quantity=1)
     await conn.call_tool("confirm_order", customer_name="Priya", fulfillment="pickup", caller_confirmed_readback=True)
+    await heard_order_number(conn)
     await end_call(conn, task)
+
+    async with services.session_factory() as db:  # picked up: no open order any more
+        (await db.scalar(select(Order))).status = "completed"
+        await db.commit()
 
     _, task2, conn2 = await start_call(services, "rtc_2", "+15551230000")
     assert "Vanakkam, Priya!" in conn2.responses[0]
@@ -186,7 +207,9 @@ async def test_unconfirmed_order_marks_call_abandoned(services):
     _, task, conn = await start_call(services, "rtc_1", "+15551230000")
     found = await conn.call_tool("search_catalog", query="masala dosa")
     await conn.call_tool("add_to_order", item_id=found["matches"][0]["item_id"], quantity=1)
+    await ai_says_goodbye(conn)  # the caller changed their mind; the AI ended the call
     await end_call(conn, task)
     async with services.session_factory() as db:
         assert (await db.scalar(select(Conversation))).status == "abandoned"
+        assert (await db.scalar(select(Handoff))) is None  # nothing to call back about
         assert (await db.scalar(select(Order))).status == "cancelled"

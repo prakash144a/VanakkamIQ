@@ -10,7 +10,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.agent.tools import ToolContext, ToolRegistry
 from app.config import Settings
-from app.db.models import Conversation, ConversationEvent, Customer, Handoff, Order
+from app.business_hours import clock_time
+from app.core.people import link_customer, note_person
+from app.db.models import Business, Conversation, ConversationEvent, Customer, Handoff, Order
 from app.events import EventBus
 from app.money import format_money
 from app.notify.sms import Notifier
@@ -47,6 +49,7 @@ class CallSession:
         summarizer=None,
         telnyx=None,
         telnyx_leg: str | None = None,
+        source: str = "restaurant_line",
     ) -> None:
         self.summarizer = summarizer
         # Calls routed through the app (6b) are transferred with the Telnyx Voice API; others via OpenAI.
@@ -69,11 +72,16 @@ class CallSession:
             call=self,
             notifier=notifier,
             bus=bus,
+            source=source,
         )
         self._pending: tuple[str, str | None] | None = None
         self._action_task: asyncio.Task | None = None
         self._last_agent_text = ""
         self._playback_done = asyncio.Event()
+        # Did WE end the call (goodbye, transfer, time limit)? If not, the caller's side went away.
+        self._ended_by_us = False
+        self._spoke_after_confirm = False
+        self._caller_spoke = False
 
     # --- CallControl (used by tools) ---------------------------------------------------
     def request_transfer(self, target_uri: str) -> None:
@@ -93,6 +101,7 @@ class CallSession:
                         break
                     await self._handle(event)
         except TimeoutError:
+            self._ended_by_us = True
             log.warning("Conversation %s hit the max call length; hanging up", self.conversation_id)
             with contextlib.suppress(Exception):
                 await self.connection.hangup()
@@ -109,17 +118,24 @@ class CallSession:
 
     async def _handle(self, event) -> None:
         if isinstance(event, CallerTranscript):
+            self._caller_spoke = True
+            if self.ctx.state.get("confirmed_order_id") and self._spoke_after_confirm:
+                self.ctx.state["order_number_heard"] = True  # they answered "Anything else?"
             await self._record("caller", event.text)
         elif isinstance(event, AgentTranscript):
             self._last_agent_text = event.text
             await self._record("agent", event.text)
         elif isinstance(event, PlaybackFinished):
             self._playback_done.set()
+            if self.ctx.state.get("confirmed_order_id") and self._spoke_after_confirm:
+                self.ctx.state["order_number_heard"] = True  # the order-number line finished playing
         elif isinstance(event, ToolCall):
             result = await self.registry.run(event.name, self.ctx, event.arguments)
             await self._record("tool", None, tool_name=event.name, data={"args": event.arguments, "result": result})
             await self.connection.send_tool_result(event.call_id, result)
         elif isinstance(event, ResponseDone):
+            if not event.had_tool_calls and self.ctx.state.get("confirmed_order_id"):
+                self._spoke_after_confirm = True
             if event.had_tool_calls:
                 await self.connection.request_response()
             elif self._pending is not None and self._action_task is None:
@@ -147,6 +163,7 @@ class CallSession:
             pass
 
     async def _run_action(self, action: str, target: str | None) -> None:
+        self._ended_by_us = True
         if action == "hangup":
             await self._wait_until_heard(self.settings.hangup_delay_seconds)
             with contextlib.suppress(Exception):
@@ -167,6 +184,7 @@ class CallSession:
                     handoff.outcome = "failed"
                     await db.commit()
             self._action_task = None
+            self._ended_by_us = False
             await self.connection.inject_context(
                 "The transfer to a team member did not go through. Apologize, and offer to take a message "
                 "with the caller's name and callback number using request_callback."
@@ -204,15 +222,45 @@ class CallSession:
             if state.get("order_id"):
                 draft = await db.get(Order, state["order_id"])
             unfinished = draft is not None and draft.status == "draft"
+            cut_off = self._cut_off(draft)
             if unfinished:
                 draft.status = "cancelled"
             if convo.status != "escalated":
-                convo.status = "abandoned" if unfinished and draft.items else "completed"
+                convo.status = "dropped" if cut_off else "abandoned" if unfinished and draft.items else "completed"
             convo.ended_at = datetime.now(timezone.utc)
             convo.summary = summarize(convo, draft)
+            # The restaurant this call is about: the line's own business, or (on the VanakkamIQ number)
+            # the one the caller ordered from.
+            owner_id = draft.business_id if draft is not None else self.business_id
+            business = await db.get(Business, owner_id) if owner_id is not None else None
+            name = state.get("customer_name")
+            drop_note = None
+            if convo.status == "dropped" and business is not None:
+                drop_note = drop_message(draft, business)
+                convo.summary = f"{drop_note} {convo.summary}".strip()
+                if business.callback_on_drop is not False and self.ctx.caller_phone:
+                    via = "Via VanakkamIQ: " if self.business_id is None else ""
+                    db.add(Handoff(
+                        business_id=owner_id, conversation_id=self.conversation_id, kind="dropped",
+                        reason="Call cut off mid-order", outcome="callback_requested", callback_name=name,
+                        callback_phone=self.ctx.caller_phone, message=via + drop_note,
+                    ))
+                else:
+                    drop_note = None
+            elif self._caller_spoke:
+                # They called back after an earlier call was cut off, and this call went fine:
+                # the AI picked it up, so nobody needs to call them about the old one.
+                for old_id in state.get("resumed_drop_ids", []):
+                    old = await db.get(Handoff, old_id)
+                    if old is not None and old.resolved_at is None:
+                        old.resolved_at = convo.ended_at
+                        old.resolved_by = "Caller called back"
 
             phone = self.ctx.caller_phone
-            if phone:
+            if phone and self.business_id is None:
+                if name:  # the VanakkamIQ number: only the profile; the restaurant got its customer on the order
+                    await note_person(db, phone, name)
+            elif phone:
                 customer = await db.scalar(
                     select(Customer).where(Customer.business_id == self.business_id, Customer.phone == phone)
                 )
@@ -220,9 +268,9 @@ class CallSession:
                     customer = Customer(business_id=self.business_id, phone=phone)
                     db.add(customer)
                 customer.last_call_at = convo.ended_at
-                if state.get("customer_name") and not customer.name:
-                    customer.name = state["customer_name"]
                 await db.flush()
+                # The VanakkamIQ profile: a name confirmed on this call is their name everywhere.
+                await link_customer(db, customer, state.get("customer_name"))
                 convo.customer_id = customer.id
             await db.commit()
             status, summary = convo.status, convo.summary
@@ -232,6 +280,9 @@ class CallSession:
                 order_note = f", order #{draft.number} ({len(draft.items)} line(s), {format_money(draft.total_cents)})"
             # No names, numbers or transcript text in logs: just the outcome.
             log.info("Conversation %s ended: %s%s, %d events", self.conversation_id, status, order_note, len(convo.events))
+        if drop_note:
+            await self.ctx.notifier.callback_requested(business, name, self.ctx.caller_phone, drop_note)
+            self.bus.publish(self.business_id, {"type": "callback.requested", "conversation_id": self.conversation_id})
         if self.summarizer is not None:
             # The call is over, so this adds no delay for the caller; on any failure the basic summary stays.
             better = await self.summarizer.summarize(events, [f"Outcome: {status}", f"Basic summary: {summary}"])
@@ -243,6 +294,29 @@ class CallSession:
         self.bus.publish(self.business_id, {
             "type": "call.ended", "conversation_id": self.conversation_id, "status": status, "summary": summary,
         })
+
+
+    def _cut_off(self, draft: Order | None) -> bool:
+        """Cut off (network, phone out of range, caller gone) before hearing their order number?
+        Only when we didn't end the call ourselves and nobody was handed to a person."""
+        state = self.ctx.state
+        if self._ended_by_us or state.get("escalated"):
+            return False
+        if draft is not None and draft.status == "draft" and draft.items:
+            return True  # mid-order
+        return bool(state.get("confirmed_order_id")) and not state.get("order_number_heard")
+
+
+def drop_message(order: Order | None, business: Business) -> str:
+    if order is None:
+        return "Call cut off mid-order."
+    items = ", ".join(f"{i.quantity} x {i.name}" for i in order.items)
+    if order.status == "cancelled" or order.status == "draft":
+        return (f"Call cut off before the order was confirmed. Unfinished order: {items} "
+                f"({format_money(order.total_cents, business.currency)}). Call back to finish it.")
+    ready = clock_time(order.ready_by, business)
+    return (f"Call cut off before the caller heard their order number. Order #{order.number} is confirmed "
+            f"({items}); call to give them the number{' and ready time (' + ready + ')' if ready else ''}.")
 
 
 def speech_seconds(text: str) -> float:

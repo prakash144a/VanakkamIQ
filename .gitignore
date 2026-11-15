@@ -9,3 +9,6 @@ infra/*.local.json
 dist/
 build/
 *.egg-info/
+
+# local menu photos (dev only; Azure uses blob storage)
+media-local/

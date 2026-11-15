@@ -125,4 +125,5 @@ def test_site_host_serves_the_website(tmp_path):
     assert redirect_for(s, "x.com", "GET", "/") is None
     assert redirect_for(s, "x.com", "GET", "/app/login") == "https://owner.x.com/app/login"
     assert redirect_for(s, "x.com", "POST", "/demo") is None
+    assert redirect_for(s, "x.com", "GET", "/o/AbCdEfGhIjKl") is None  # order pages live on the website
     assert redirect_for(s, "owner.x.com", "GET", "/") == "/app"

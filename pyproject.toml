@@ -23,6 +23,8 @@ dependencies = [
   "itsdangerous>=2.2",
   "tzdata>=2024.1",
   "cryptography>=42",
+  "pillow>=10.4",
+  "qrcode>=7.4",
 ]
 
 [project.optional-dependencies]

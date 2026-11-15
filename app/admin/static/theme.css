@@ -209,19 +209,38 @@ input[type=search] { width: 100%; min-height: 44px; padding: 10px 14px; font: in
 [hidden] { display: none !important; }
 
 /* --- orders board ------------------------------------------------------------------------ */
-.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
-@media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.order-cancelled { box-shadow: none; }
+.order-cancelled .order-no { text-decoration: line-through; color: var(--muted); }
 .board-col { display: flex; flex-direction: column; gap: 12px; background: var(--surface-2); border-radius: var(--radius); padding: 14px; min-height: 120px; }
 .board-title { font-size: 15px; display: flex; gap: 8px; align-items: baseline; padding: 0 4px; }
 .board-empty { padding: 4px; }
 .order-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); }
 .order-new { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.prep {
+  display: inline-flex; align-items: center; min-height: 44px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--surface); white-space: nowrap;
+}
+.prep span { padding: 0 2px; font-weight: 600; }
+.prep button {
+  width: 40px; height: 42px; border: 0; background: none; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 18px; font-weight: 700; color: var(--accent);
+}
+.prep button:hover { background: var(--surface-2); }
+.prep button:disabled { color: var(--border); cursor: default; background: none; }
+.order-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-source { font-weight: 600; min-height: 22px; font-size: 12px; }
+.chip-viq { background: var(--accent-soft); color: var(--accent-hover); }
+.chip-late { align-self: flex-start; background: var(--danger-soft); color: var(--danger); }
 .order-head, .order-who, .order-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .order-no { font-size: 20px; letter-spacing: -0.02em; }
 .order-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .order-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .order-actions form:first-child { flex: 1; }
 .order-actions form:first-child .btn { width: 100%; }
+.order-actions .btn { white-space: nowrap; padding: 0 14px; }
 
 /* --- calls, messages, catalog -------------------------------------------------------------- */
 .live-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -235,6 +254,13 @@ input[type=search] { width: 100%; min-height: 44px; padding: 10px 14px; font: in
 .catalog-item:last-child { border-bottom: 0; }
 .catalog-main { min-width: 0; flex: 1 1 260px; }
 .catalog-item.is-off .catalog-main { opacity: .55; }
+.catalog-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 10px; flex: none; }
+.catalog-item .catalog-main { flex: 1; min-width: 160px; }
+.photo-field { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.photo-preview { width: 160px; height: 160px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.paused-banner { display: flex; gap: 8px; align-items: center; }
+.qr { width: 200px; max-width: 100%; background: #fff; padding: 8px; border-radius: var(--radius-sm); }
+.qr svg { width: 100%; height: auto; display: block; }
 .catalog-actions { display: flex; gap: 8px; align-items: center; }
 .switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; background: none; border: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; border-radius: 999px; }
 .switch-track { width: 40px; height: 24px; border-radius: 999px; background: var(--border); position: relative; transition: background .15s; }
@@ -277,3 +303,5 @@ input[type=file] { font: inherit; min-height: 44px; }
   h1 { font-size: 28px; }
   .search, .search input { width: 100%; }
 }
+
+.big { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

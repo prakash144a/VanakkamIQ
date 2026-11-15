@@ -7,6 +7,48 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "dev"
+    # The VanakkamIQ common number (Phase 2): calls to these numbers reach the VanakkamIQ ordering
+    # assistant instead of one restaurant. Comma-separated; empty = not in use yet.
+    platform_numbers: str = ""
+    platform_name: str = "VanakkamIQ"
+    platform_timezone: str = "America/Los_Angeles"
+    platform_language: str = "en-US"
+    platform_voice: str = "marin"
+    platform_greeting: str = ""  # optional opening line; default: "Vanakkam! Thanks for calling VanakkamIQ..."
+    platform_call_notice: str = ""  # optional; default: AI assistant + transcribed
+    # Orders through the VanakkamIQ number: pickup only and pay at the restaurant for now (decided 2026-11-15).
+    # Delivery (courier) and paying in the chat are pending; a restaurant's own line keeps its own settings.
+    platform_delivery_enabled: bool = False
+    # WhatsApp Cloud API (Meta, direct) for the common number (Phase 3); empty = off
+    whatsapp_phone_number_id: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_app_secret: str = ""  # checks Meta's webhook signatures
+    whatsapp_verify_token: str = ""  # you choose it; Meta sends it back when the webhook is saved
+    whatsapp_api_version: str = "v21.0"
+    whatsapp_number: str = ""  # shown in restaurant links and QR codes (default: first PLATFORM_NUMBERS)
+    openai_chat_model: str = "gpt-4.1-mini"  # the chat agent (WhatsApp, SMS)
+    chat_cart_minutes: int = 120  # a cart idle this long is cleared
+    # Discovery (Phase 5): Azure Maps turns addresses and ZIP codes into places; empty = no distances
+    azure_maps_key: str = ""
+    discovery_radius_miles: float = 15.0
+    # Referrals and credits (Phase 6): off until the programme's terms have had a legal review
+    referrals_enabled: bool = False
+    referral_signup_cents: int = 1000
+    referral_direct_cents: int = 500
+    referral_second_cents: int = 200
+    referral_levels: int = 2
+    referral_min_order_cents: int = 1500
+    referral_monthly_cap_cents: int = 5000
+    referral_terms_url: str = ""
+    # WhatsApp updates more than 24 h after the customer's last message need an approved template
+    whatsapp_template_order_update: str = ""  # e.g. "order_update" with body {{1}} {{2}} {{3}}
+    whatsapp_template_language: str = "en_US"
+    sms_cost_cents: float = 0.7  # per text, each way: for the cost report
+    # Menu photos: Azure Blob Storage when set (signed in with the managed identity), else a local folder
+    media_storage_url: str = ""
+    media_container: str = "media"
+    azure_client_id: str = ""  # the user-assigned managed identity's client id
+    media_dir: str = "media-local"
     log_level: str = "INFO"
     database_url: str = "sqlite+aiosqlite:///./vanakkamiq.db"
     # PostgreSQL only: keep VanakkamIQ's tables in their own schema inside a shared database.
@@ -34,6 +76,9 @@ class Settings(BaseSettings):
 
     # Telnyx
     telnyx_api_key: str = ""
+    # The one VanakkamIQ number (a verified toll-free number) every business's texts come from.
+    # Empty = each business's own number (needs 10DLC registration per business).
+    sms_from: str = ""
     telnyx_base_url: str = "https://api.telnyx.com/v2"
     # Voice API public key (Telnyx portal → Keys & Credentials → Public Key). Set it to route calls
     # through the app so the dialed number reaches OpenAI (milestone 6b, app/telephony/telnyx_routing.py).

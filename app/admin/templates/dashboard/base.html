@@ -23,6 +23,7 @@
     {{ tab('customers', '/app/customers', 'Customers') }}
     {% if b.takes_orders %}{{ tab('catalog', '/app/catalog', btype.catalog) }}{% endif %}
     {{ tab('faqs', '/app/faqs', 'Saved answers') }}
+    {% if b.takes_orders and b.listed %}{{ tab('links', '/app/links', 'Order links') }}{% endif %}
     {% if staff.is_owner %}{{ tab('team', '/app/team', 'Team') }}{{ tab('settings', '/app/settings', 'Settings') }}{% endif %}
   </div>
 </nav>

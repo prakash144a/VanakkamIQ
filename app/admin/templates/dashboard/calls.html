@@ -16,13 +16,17 @@
   </div>
 </section>
 
+{% if b.phone_line != 'active' %}
+<p class="alert" role="status">Your business doesn't have an active dedicated phone line, so calls to your own number aren't answered by VanakkamIQ. Orders from the VanakkamIQ number still reach your orders board. Ask us to add a dedicated line.</p>
+{% endif %}
 <section class="card" aria-labelledby="recent-h">
   <div class="card-head">
     <h2 id="recent-h">Recent calls</h2>
     <nav class="segmented" aria-label="Filter calls">
       <a href="/app/calls" {% if not show %}aria-current="page"{% endif %}>All</a>
       <a href="/app/calls?show=escalated" {% if show == 'escalated' %}aria-current="page"{% endif %}>Handed to staff</a>
-      {% if b.takes_orders %}<a href="/app/calls?show=abandoned" {% if show == 'abandoned' %}aria-current="page"{% endif %}>Unfinished orders</a>{% endif %}
+      {% if b.takes_orders %}<a href="/app/calls?show=abandoned" {% if show == 'abandoned' %}aria-current="page"{% endif %}>Unfinished orders</a>
+      <a href="/app/calls?show=dropped" {% if show == 'dropped' %}aria-current="page"{% endif %}>Cut off</a>{% endif %}
     </nav>
   </div>
   {% if rows %}{{ calls_table(rows, b, '/app/calls') }}{% else %}<p class="muted">No calls yet.</p>{% endif %}

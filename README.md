@@ -47,7 +47,7 @@ Create your operator login once, then open http://localhost:8000/platform:
 
 ## Deploying
 
-Azure Container Apps + PostgreSQL: [docs/azure-deploy.md](docs/azure-deploy.md).
+Azure Container Apps + PostgreSQL: [docs/azure-deploy.md](docs/azure-deploy.md). Tables, keys and relationships: [docs/data-model.md](docs/data-model.md). Turning on the VanakkamIQ common number, WhatsApp, SMS, discovery and referrals: [docs/vanakkamiq-platform-setup.md](docs/vanakkamiq-platform-setup.md).
 
 ## Layout
 

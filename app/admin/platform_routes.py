@@ -1,21 +1,27 @@
 """Platform admin (/platform): VanakkamIQ operators add and manage every business."""
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
+from sqlalchemy.orm import lazyload
 
 from app.admin.auth import check_csrf, current_platform_admin, find_platform_admin, log_in
-from app.admin.common import conversation_view, db_session, recent_calls, render
+from app.admin.common import conversation_view, db_session, duration, local, recent_calls, render
 from app.admin.login_flow import LoginScreen, check_code, screen, send_code
 from app.business_types import DEFAULT_TYPE, TYPES, get_type
+from app.core.geo import geocoder
+from app.core.platform import platform_business, platform_numbers
 from app.db.models import (
-    Business, CatalogCategory, CatalogItem, Conversation, DemoRequest, Faq, PhoneNumber, PlatformAdmin, StaffUser,
+    Business, CatalogCategory, CatalogItem, Conversation, CreditEntry, DemoRequest, Faq, Handoff, Order, Person,
+    PhoneNumber, PlatformAdmin, StaffUser,
 )
 from app.onboarding.service import (
-    OnboardingError, business_form_values, create_business, form_options, new_form_defaults, parse_business_fields,
-    parse_form, parse_phone, setup_checklist, today_for, update_business,
+    LINE_NEEDS_NUMBER, OnboardingError, business_form_values, create_business, form_options, new_form_defaults,
+    parse_business_fields, parse_form, parse_phone, setup_checklist, today_for, update_business,
 )
-from app.usage import usage_since
+from app.usage import channel_usage, usage_since
 
 router = APIRouter(prefix="/platform")
 
@@ -104,6 +110,7 @@ async def create(request: Request, admin: PlatformAdmin = Depends(current_platfo
                 errors = exc.errors
     if created is None:
         return _new_form(request, admin, values, errors, status_code=422)
+    await _place(request, created.business.id)
     if values.get("demo_request", "").isdigit():
         async with db_session(request) as db:
             lead = await db.get(DemoRequest, int(values["demo_request"]))
@@ -112,6 +119,18 @@ async def create(request: Request, admin: PlatformAdmin = Depends(current_platfo
                 lead.notes = ((lead.notes or "") + f"\nOnboarded as {created.business.name}.").strip()
                 await db.commit()
     return await _detail(request, admin, created.business.id, created=created)
+
+
+async def _place(request: Request, business_id: int) -> None:
+    """Coordinates from the address when they weren't given (needs Azure Maps)."""
+    async with db_session(request) as db:
+        business = await db.get(Business, business_id)
+        if business is None or business.latitude is not None or not business.address:
+            return
+        place = await geocoder().find(business.address)
+        if place is not None:
+            business.latitude, business.longitude = place.latitude, place.longitude
+            await db.commit()
 
 
 @router.get("/businesses/{business_id}")
@@ -163,9 +182,12 @@ async def save_business(request: Request, business_id: int, admin: PlatformAdmin
             return render(request, "platform/not_found.html", status_code=404, admin=admin)
         errors: list[str] = []
         fields = parse_business_fields(values, errors, platform=True, today=today_for(business))
-        number = parse_phone(values.get("phone_number", ""), "VanakkamIQ phone number", errors, required=True)
+        number = parse_phone(values.get("phone_number", ""), "VanakkamIQ phone number", errors,
+                             required=fields.get("phone_line") in LINE_NEEDS_NUMBER)
         if not errors:
             errors = await update_business(db, business, fields, phone_number=number)
+    if not errors:
+        await _place(request, business_id)
     if errors:
         return render(request, "platform/business_edit.html", status_code=422, admin=admin, b=business,
                       v=values, errors=errors, **form_options())
@@ -199,11 +221,75 @@ async def conversation_detail(request: Request, conversation_id: int, admin: Pla
         convo = await db.get(Conversation, conversation_id)
         if convo is None:
             return render(request, "platform/not_found.html", status_code=404, admin=admin)
-        business = await db.get(Business, convo.business_id)
-        view = await conversation_view(db, convo, business, back_href=f"/platform/businesses/{business.id}/calls",
-                                       back_label="Recent calls")
+        if convo.business_id is None:  # the VanakkamIQ common number
+            view = await conversation_view(db, convo, platform_business(request.app.state.services.settings),
+                                           back_href="/platform/line", back_label="VanakkamIQ line")
+        else:
+            business = await db.get(Business, convo.business_id)
+            view = await conversation_view(db, convo, business, back_href=f"/platform/businesses/{business.id}/calls",
+                                           back_label="Recent calls")
         view["show_routing"] = True
     return render(request, "platform/conversation.html", admin=admin, **view)
+
+
+@router.get("/line")
+async def platform_line(request: Request, admin: PlatformAdmin = Depends(current_platform_admin), show: str = "open"):
+    """Calls to the VanakkamIQ common number, and messages left for VanakkamIQ itself."""
+    settings = request.app.state.services.settings
+    vq = platform_business(settings)
+    done = show == "done"
+    async with db_session(request) as db:
+        convos = list(await db.scalars(select(Conversation).options(lazyload(Conversation.events))
+                                       .where(Conversation.business_id.is_(None))
+                                       .order_by(Conversation.started_at.desc()).limit(50)))
+        ids = [c.id for c in convos] or [0]
+        orders = {o.conversation_id: o for o in await db.scalars(select(Order).where(
+            Order.conversation_id.in_(ids), Order.status.not_in(("draft", "cancelled"))))}
+        restaurants = {b.id: b.name for b in await db.scalars(select(Business).where(
+            Business.id.in_([o.business_id for o in orders.values()] or [0])))}
+        query = select(Handoff).where(Handoff.business_id.is_(None))
+        query = query.where(Handoff.resolved_at.is_not(None) if done else Handoff.resolved_at.is_(None))
+        messages = list(await db.scalars(query.order_by(Handoff.created_at.desc()).limit(100)))
+        channels = await channel_usage(db, 30, settings.sms_cost_cents)
+    rows = [{"c": c, "order": orders.get(c.id), "when": local(c.started_at, vq), "duration": duration(c),
+             "restaurant": restaurants.get(orders[c.id].business_id) if c.id in orders else None} for c in convos]
+    return render(request, "platform/line.html", admin=admin, b=vq, rows=rows, done=done,
+                  messages=[{"h": h, "when": local(h.created_at, vq)} for h in messages],
+                  numbers=sorted(platform_numbers(settings)), channels=channels)
+
+
+@router.post("/line/messages/{handoff_id}/done", dependencies=[Depends(check_csrf)])
+async def platform_message_done(request: Request, handoff_id: int, admin: PlatformAdmin = Depends(current_platform_admin)):
+    form = await request.form()
+    async with db_session(request) as db:
+        handoff = await db.get(Handoff, handoff_id)
+        if handoff is not None and handoff.business_id is None:
+            undo = bool(form.get("undo"))
+            handoff.resolved_at = None if undo else datetime.now(timezone.utc)
+            handoff.resolved_by = None if undo else admin.email
+            await db.commit()
+    return go("/platform/line")
+
+
+@router.get("/referrals")
+async def referrals_report(request: Request, admin: PlatformAdmin = Depends(current_platform_admin)):
+    """Credits issued, waiting and outstanding, and who invites the most (spec K2)."""
+    async with db_session(request) as db:
+        totals = {(kind, status): (int(n), int(cents)) for kind, status, n, cents in await db.execute(
+            select(CreditEntry.kind, CreditEntry.status, func.count(), func.coalesce(func.sum(CreditEntry.amount_cents), 0))
+            .group_by(CreditEntry.kind, CreditEntry.status))}
+        top = list(await db.execute(
+            select(Person.phone, Person.name, func.count(CreditEntry.id), func.sum(CreditEntry.amount_cents))
+            .join(CreditEntry, CreditEntry.person_id == Person.id)
+            .where(CreditEntry.kind.in_(("referral", "referral_2")), CreditEntry.status == "released")
+            .group_by(Person.id).order_by(func.sum(CreditEntry.amount_cents).desc()).limit(20)))
+        invited = await db.scalar(select(func.count()).select_from(Person).where(Person.referred_by_id.is_not(None)))
+    released = sum(c for (k, s), (n, c) in totals.items() if s == "released" and k != "redeemed")
+    redeemed = -sum(c for (k, s), (n, c) in totals.items() if k == "redeemed")
+    pending = sum(c for (k, s), (n, c) in totals.items() if s == "pending")
+    return render(request, "platform/referrals.html", admin=admin, totals=totals, top=top, invited=invited or 0,
+                  released=released, redeemed=redeemed, pending=pending, outstanding=released - redeemed,
+                  enabled=request.app.state.services.settings.referrals_enabled)
 
 
 @router.get("/restaurants/{rest:path}")

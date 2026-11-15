@@ -1,0 +1,71 @@
+{% extends "platform/base.html" %}
+{% set section = 'line' %}
+{% block title %}VanakkamIQ line · VanakkamIQ Platform{% endblock %}
+{% block content %}
+{% from "shared/_ui.html" import status_chip %}
+<div class="page-head">
+  <div class="stack" style="gap:4px">
+    <h1>VanakkamIQ line</h1>
+    <p class="muted">Calls to the common number{% if numbers %} ({{ numbers|join(', ') }}){% else %} (none set: add <code>PLATFORM_NUMBERS</code>){% endif %} · times in {{ b.timezone }}. Orders go to each restaurant's board; these transcripts stay with VanakkamIQ.</p>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="use-h">
+  <h2 id="use-h">Last 30 days</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Channel</th><th scope="col" class="num">Conversations</th><th scope="col" class="num">Messages in</th><th scope="col" class="num">Replies</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Messaging cost</th><th scope="col" class="num">Per order</th></tr></thead>
+    <tbody>{% for c in channels %}
+      <tr><td>{{ c.label }}</td><td class="num">{{ c.conversations }}</td>
+        <td class="num">{{ c.from_customers if c.measured else '—' }}</td><td class="num">{{ c.replies if c.measured else '—' }}</td>
+        <td class="num">{{ c.orders }}</td><td class="num">{{ '$%.2f'|format(c.cost_cents / 100) if c.measured else 'see Usage' }}</td>
+        <td class="num">{{ '$%.3f'|format(c.per_order_cents / 100) if c.per_order_cents is not none else '—' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="muted small">Estimates: SMS at the configured cost per text, each way; WhatsApp replies within 24 hours are free. AI and call costs are on the Usage page.</p>
+</section>
+
+<section class="card" aria-labelledby="msg-h">
+  <div class="card-head">
+    <h2 id="msg-h">Messages for VanakkamIQ</h2>
+    <nav class="segmented" aria-label="Show">
+      <a href="/platform/line" {% if not done %}aria-current="page"{% endif %}>To call back</a>
+      <a href="/platform/line?show=done" {% if done %}aria-current="page"{% endif %}>Called back</a>
+    </nav>
+  </div>
+  {% for row in messages %}{% set h = row.h %}
+  <article class="message" aria-label="Message from {{ h.callback_name or h.callback_phone or 'a caller' }}">
+    <div class="card-head">
+      <strong>{{ h.callback_name or 'Caller' }}{% if h.callback_phone %} · {{ h.callback_phone }}{% endif %}</strong>
+      <span class="muted small">{{ row.when.strftime('%b %d, %I:%M %p') if row.when else '' }}</span>
+    </div>
+    <p class="message-text">{{ h.message or h.reason }}</p>
+    <form method="post" action="/platform/line/messages/{{ h.id }}/done" class="row" style="justify-content:space-between">
+      <a class="small" href="/platform/conversations/{{ h.conversation_id }}">See the call</a>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if done %}<input type="hidden" name="undo" value="1"><button class="btn" type="submit">Move back</button>
+      {% else %}<button class="btn btn-primary" type="submit">Mark called back</button>{% endif %}
+    </form>
+  </article>
+  {% else %}<p class="muted">{{ 'Nothing called back yet.' if done else 'No messages waiting.' }}</p>{% endfor %}
+</section>
+
+<section class="card" aria-labelledby="calls-h">
+  <h2 id="calls-h">Recent calls and chats</h2>
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">When</th><th scope="col">Caller</th><th scope="col">Length</th><th scope="col">Outcome</th><th scope="col">Order</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><a href="/platform/conversations/{{ row.c.id }}"><strong>{{ row.when.strftime('%b %d, %I:%M %p') if row.when else '—' }}</strong></a></td>
+        <td>{{ row.c.caller_phone or 'Hidden' }} <span class="chip">{{ {'voice': 'Call', 'whatsapp': 'WhatsApp', 'sms': 'SMS'}.get(row.c.channel, row.c.channel) }}</span></td>
+        <td>{{ row.duration }}</td>
+        <td>{{ status_chip(row.c.status) }}</td>
+        <td>{% if row.order %}<strong>#{{ row.order.number }}</strong> · {{ row.restaurant }} · {{ format_money(row.order.total_cents, 'USD') }}{% endif %}<br><span class="muted small">{{ row.c.summary or '' }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">No calls to the VanakkamIQ number yet.</p>{% endif %}
+</section>
+{% endblock %}

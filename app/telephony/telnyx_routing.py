@@ -7,7 +7,10 @@ Telnyx Voice API (Call Control) application instead:
 1. Telnyx sends `call.initiated` for each incoming call to POST /voice/telnyx/webhook (signed).
 2. The app transfers the call to OpenAI's SIP address, adding two custom SIP headers:
    - X-Called-Number: the number the caller dialed (CallManager routes on it), and
-   - X-VIQ-Leg: the caller's call_control_id, so a later transfer to staff can use the Voice API.
+   - X-VIQ-Leg: the caller's call_control_id, so a later transfer to staff can use the Voice API, and
+   - X-Caller-Number: the caller's own number. Telnyx presents the *dialed* number as the caller ID on
+     a transfer unless told otherwise, so the app also sets `from` to the caller and, if Telnyx refuses
+     that, still knows the caller from this header.
 3. OpenAI then sends its usual webhook, and the call continues as before.
 
 Numbers left on the plain SIP connection keep working (single-business fallback).
@@ -29,6 +32,7 @@ router = APIRouter()
 
 CALLED_HEADER = "X-Called-Number"
 LEG_HEADER = "X-VIQ-Leg"
+CALLER_HEADER = "X-Caller-Number"
 TOLERANCE_SECONDS = 300
 
 
@@ -67,16 +71,26 @@ async def telnyx_webhook(request: Request) -> dict:
         return {"ignored": event}
     leg = payload.get("call_control_id") or ""
     dialed = normalize_e164(str(payload.get("to") or ""))
+    caller = normalize_e164(str(payload.get("from") or "")) if payload.get("from") else ""
     if not leg or not settings.openai_project_id or services.telnyx is None:
         log.error("Can't route Telnyx call: missing call id, OPENAI_PROJECT_ID or TELNYX_API_KEY")
         return {"routed": False}
+    headers = [{"name": CALLED_HEADER, "value": dialed}, {"name": LEG_HEADER, "value": leg}]
+    if caller:
+        headers.append({"name": CALLER_HEADER, "value": caller})
+    uri = openai_sip_uri(settings.openai_project_id)
     try:
-        await services.telnyx.transfer_call(leg, openai_sip_uri(settings.openai_project_id), custom_headers=[
-            {"name": CALLED_HEADER, "value": dialed},
-            {"name": LEG_HEADER, "value": leg},
-        ])
-    except Exception:  # noqa: BLE001 - logged; Telnyx then ends the unrouted call
-        log.exception("Telnyx transfer to OpenAI failed")
-        return {"routed": False}
+        await services.telnyx.transfer_call(leg, uri, custom_headers=headers, from_=caller or None)
+    except Exception:  # noqa: BLE001
+        if not caller:
+            log.exception("Telnyx transfer to OpenAI failed")
+            return {"routed": False}
+        # Telnyx may refuse the caller's number as caller ID; X-Caller-Number still carries it.
+        log.warning("Telnyx refused the caller's number as caller ID; transferring without it")
+        try:
+            await services.telnyx.transfer_call(leg, uri, custom_headers=headers)
+        except Exception:  # noqa: BLE001 - logged; Telnyx then ends the unrouted call
+            log.exception("Telnyx transfer to OpenAI failed")
+            return {"routed": False}
     log.info("Routed Telnyx call to OpenAI with dialed number ***%s", dialed[-4:])
     return {"routed": True}

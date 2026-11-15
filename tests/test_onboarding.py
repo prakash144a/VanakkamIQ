@@ -11,7 +11,7 @@ from app.onboarding.service import (
 def valid_form(**overrides) -> dict:
     form = {
         "name": "Chennai Spice House", "address": "45 Elm St", "timezone": "America/Chicago",
-        "business_type": "restaurant", "takes_orders": "on",
+        "business_type": "restaurant", "takes_orders": "on", "sms_order_confirmed": "on", "sms_order_ready": "on", "sms_order_cancelled": "on", "callback_on_drop": "on", "listed": "on",
         "language": "en-US", "voice": "marin", "tax_rate": "8.875", "large_order": "300",
         "offers_pickup": "on", "offers_delivery": "on", "is_active": "on",
         "phone_number": "(312) 555-0142", "handoff_phone": "312-555-0199", "notify_phone": "",
@@ -130,6 +130,6 @@ async def test_settings_round_trip_through_the_form(services):
     fields = parse_business_fields(values, errors, platform=True)
     assert errors == []
     for key in ("name", "hours", "closures", "tax_rate_bps", "large_order_cents", "takes_orders", "offers_delivery",
-                "transcript_retention_days", "greeting", "handoff_phone"):
+                "transcript_retention_days", "greeting", "call_notice", "handoff_phone"):
         assert fields[key] == getattr(created.business, key), key
 

@@ -23,6 +23,7 @@ def make_settings(tmp_path) -> Settings:
         hangup_delay_seconds=0,
         ai_summaries=False,  # tests that want one mock the OpenAI call (tests/test_summary.py)
         transfer_delay_seconds=0,
+        media_dir=str(tmp_path / "media"),
     )
 
 

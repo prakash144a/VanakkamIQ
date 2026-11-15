@@ -14,6 +14,7 @@
 {% elif status == 'active' %}<span class="chip chip-live"><span class="dot"></span>Live</span>
 {% elif status == 'escalated' %}<span class="chip chip-accent">Handed to staff</span>
 {% elif status == 'abandoned' %}<span class="chip">Order not finished</span>
+{% elif status == 'dropped' %}<span class="chip chip-late">Cut off mid-order</span>
 {% elif status == 'failed' %}<span class="chip">Failed</span>
 {% else %}<span class="chip">{{ status }}</span>{% endif %}
 {%- endmacro %}

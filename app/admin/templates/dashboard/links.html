@@ -1,0 +1,33 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Order links · {{ b.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="stack" style="gap:4px">
+    <h1>Order links</h1>
+    <p class="muted">Customers who use these reach VanakkamIQ with {{ b.name }} already chosen. Put the link on your website and the QR code on your counter, menus and receipts.</p>
+  </div>
+</div>
+{% if wa %}
+<div class="grid-2">
+  <section class="card" aria-labelledby="wa-h">
+    <h2 id="wa-h">WhatsApp</h2>
+    <div class="qr" role="img" aria-label="QR code that opens a WhatsApp chat to order from {{ b.name }}">{{ qr|safe }}</div>
+    <div class="field">
+      <label for="wa-link">Link</label>
+      <input id="wa-link" type="text" readonly value="{{ wa }}">
+      <span class="hint">Opens WhatsApp with this message ready to send: "{{ message }}"</span>
+    </div>
+  </section>
+  <section class="card" aria-labelledby="sms-h">
+    <h2 id="sms-h">Text message</h2>
+    <p>Customers can also text <strong>{{ number }}</strong>, starting with the name {{ b.name }}.</p>
+    {% if sms %}<div class="field">
+      <label for="sms-link">Link for phones</label>
+      <input id="sms-link" type="text" readonly value="{{ sms }}">
+    </div>{% endif %}
+  </section>
+</div>
+{% else %}
+<section class="card"><p class="muted">{% if not b.listed %}{{ b.name }} isn't listed on VanakkamIQ yet.{% else %}Your links appear here once VanakkamIQ's WhatsApp number is set up.{% endif %}</p></section>
+{% endif %}
+{% endblock %}

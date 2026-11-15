@@ -13,16 +13,25 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import site_routes
+from app import media_routes, site_routes
 from app.admin import dashboard_routes, platform_routes, public_routes
 from app.agent.call_manager import CallManager, ConnectionFactory
 from app.agent.summary import Summarizer
 from app.auth.email import EmailService
 from app.auth.otp import OtpService
+from app.channels.whatsapp import WhatsAppClient
+from app.chat import routes as chat_routes
+from app.chat.engine import ChatEngine
+from app.chat.llm import ChatModel
 from app.config import Settings, get_settings
+from app.core.geo import Geocoder, set_geocoder
+from app.core import platform as platform_config
+from app.core import referrals
+from app.core.people import chat_window_open, is_opted_out
 from app.db.session import make_engine, make_session_factory
 from app.events import EventBus
 from app.hosts import redirect_for
+from app.media import MediaStore, build_media_store
 from app.notify.sms import Notifier
 from app.retention import retention_loop
 from app.telephony.telnyx import TelnyxClient
@@ -44,6 +53,9 @@ class Services:
     call_manager: CallManager
     otp: OtpService
     telnyx: TelnyxClient | None = None
+    media: MediaStore | None = None
+    chat: ChatEngine | None = None
+    whatsapp: WhatsAppClient | None = None
 
 
 def build_services(settings: Settings, connection_factory: ConnectionFactory | None = None) -> Services:
@@ -52,7 +64,26 @@ def build_services(settings: Settings, connection_factory: ConnectionFactory | N
     http = httpx.AsyncClient()
     bus = EventBus()
     telnyx = TelnyxClient(http, settings.telnyx_api_key, settings.telnyx_base_url) if settings.telnyx_api_key else None
-    notifier = Notifier(telnyx, settings.public_base_url)
+    # Order links in texts point at the public website when it has its own address.
+    link_base = f"https://{settings.site_host}" if settings.site_host else settings.public_base_url
+    whatsapp = (WhatsAppClient(http, settings.whatsapp_phone_number_id, settings.whatsapp_access_token,
+                               settings.whatsapp_api_version)
+                if settings.whatsapp_phone_number_id and settings.whatsapp_access_token else None)
+
+    async def opted_out(phone: str) -> bool:
+        async with session_factory() as db:
+            return await is_opted_out(db, phone)
+
+    async def window_open(phone: str) -> bool:
+        async with session_factory() as db:
+            return await chat_window_open(db, phone)
+
+    notifier = Notifier(telnyx, link_base, settings.sms_from, whatsapp=whatsapp, opted_out=opted_out,
+                        window_open=window_open, template=settings.whatsapp_template_order_update,
+                        template_language=settings.whatsapp_template_language)
+    referrals.configure(settings)
+    platform_config.configure(settings)
+    set_geocoder(Geocoder(http, settings.azure_maps_key), settings.discovery_radius_miles)
     calls_api = RealtimeCallsAPI(http, settings.openai_api_key, settings.openai_base_url)
     if connection_factory is None:
         def connection_factory(call_id: str) -> OpenAISipConnection:
@@ -64,7 +95,11 @@ def build_services(settings: Settings, connection_factory: ConnectionFactory | N
                               settings.ai_summaries),
     )
     otp = OtpService(settings, EmailService(http, settings.acs_connection_string, settings.acs_sender))
-    return Services(settings, engine, session_factory, http, bus, notifier, calls_api, call_manager, otp, telnyx)
+    chat = ChatEngine(settings, session_factory,
+                      ChatModel(http, settings.openai_api_key, settings.openai_base_url, settings.openai_chat_model),
+                      notifier, bus)
+    return Services(settings, engine, session_factory, http, bus, notifier, calls_api, call_manager, otp, telnyx,
+                    build_media_store(settings, http), chat, whatsapp)
 
 
 def create_app(settings: Settings | None = None, connection_factory: ConnectionFactory | None = None) -> FastAPI:
@@ -115,6 +150,8 @@ def create_app(settings: Settings | None = None, connection_factory: ConnectionF
     app.include_router(dashboard_routes.router)
     app.include_router(public_routes.router)
     app.include_router(site_routes.router)
+    app.include_router(media_routes.router)
+    app.include_router(chat_routes.router)
 
     @app.get("/healthz")
     async def healthz() -> dict:

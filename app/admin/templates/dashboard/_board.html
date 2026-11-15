@@ -9,8 +9,9 @@
     <article class="order-card {{ 'order-new' if status == 'confirmed' }}" data-order-id="{{ o.id }}" data-order-status="{{ status }}" aria-label="Order {{ o.number }}">
       <div class="order-head">
         <strong class="order-no">#{{ o.number }}</strong>
-        <span class="muted small">{{ times[o.id].strftime('%I:%M %p').lstrip('0') if times[o.id] else '' }}</span>
+        <span class="muted small">{{ times[o.id].strftime('%I:%M %p').lstrip('0') if times[o.id] else '' }}{% if ready[o.id] %} · ready by {{ ready[o.id].strftime('%I:%M %p').lstrip('0') }}{% endif %}</span>
       </div>
+      <div class="order-tags"><span class="chip chip-source {{ 'chip-viq' if o.source == 'vanakkamiq' }}">{{ order_badge(o.source, o.channel) }}</span>{% if late[o.id] %}<span class="chip chip-late">Late</span>{% endif %}</div>
       <div class="order-who">
         <strong>{{ o.customer_name or 'Caller' }}</strong>
         <span class="chip {{ 'chip-accent' if o.fulfillment == 'delivery' }}">{{ o.fulfillment|capitalize }}{% if o.requested_time %} · {{ o.requested_time }}{% endif %}</span>
@@ -44,6 +45,30 @@
     {% endfor %}
   </section>
   {% endfor %}
+  <section class="board-col board-col-cancelled" aria-labelledby="col-cancelled">
+    <h2 id="col-cancelled" class="board-title">Cancelled <span class="muted">{{ cancelled|length }}</span></h2>
+    {% for o in cancelled %}
+    <article class="order-card order-cancelled" data-order-id="{{ o.id }}" data-order-status="cancelled" aria-label="Order {{ o.number }}, cancelled">
+      <div class="order-head">
+        <strong class="order-no">#{{ o.number }}</strong>
+        <span class="muted small">{% if cancelled_at[o.id] %}cancelled {{ cancelled_at[o.id].strftime('%I:%M %p').lstrip('0') }}{% endif %}</span>
+      </div>
+      <div class="order-tags"><span class="chip chip-source {{ 'chip-viq' if o.source == 'vanakkamiq' }}">{{ order_badge(o.source, o.channel) }}</span></div>
+      <div class="order-who">
+        <strong>{{ o.customer_name or 'Caller' }}</strong>
+        <span class="chip">{{ o.fulfillment|capitalize }}</span>
+      </div>
+      <p class="small muted">{% for li in o.items %}{{ li.quantity }}× {{ li.name }}{{ ', ' if not loop.last }}{% endfor %} · {{ format_money(o.total_cents, b.currency) }}</p>
+      <form method="post" action="/app/orders/{{ o.id }}/status" data-confirm="Reopen order #{{ o.number }}? It goes back to New. The customer isn't texted.">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="status" value="confirmed">
+        <button class="btn btn-quiet" type="submit">Reopen</button>
+      </form>
+    </article>
+    {% else %}
+    <p class="board-empty muted small">None in the last 24 hours</p>
+    {% endfor %}
+  </section>
 </div>
 
 {% if closed %}
@@ -55,7 +80,7 @@
         {% for o in closed %}
         <tr>
           <td><strong>#{{ o.number }}</strong></td>
-          <td>{{ o.customer_name or 'Caller' }}</td>
+          <td>{{ o.customer_name or 'Caller' }} <span class="chip chip-source {{ 'chip-viq' if o.source == 'vanakkamiq' }}">{{ order_badge(o.source, o.channel) }}</span></td>
           <td>{{ o.items|length }} item{{ '' if o.items|length == 1 else 's' }} · {{ format_money(o.total_cents, b.currency) }}</td>
           <td><span class="chip {{ 'chip-success' if o.status == 'completed' }}">{{ status_label(btype, o.status, o.fulfillment) }}</span></td>
           <td class="num">

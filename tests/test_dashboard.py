@@ -169,6 +169,11 @@ def test_cancelling_an_order_texts_the_customer(client):
     client.post(f"/app/orders/{client.ids['order']}/status", data={"csrf": token, "status": "cancelled"})
     assert get(client, Order, client.ids["order"]).status == "cancelled"
     assert any("was cancelled" in text for _, text in client.sms)
+    board = client.get("/app/orders/board").text
+    cancelled_col = board.split('id="col-cancelled"')[1]
+    assert "#1001" in cancelled_col and "Reopen" in cancelled_col
+    client.post(f"/app/orders/{client.ids['order']}/status", data={"csrf": token, "status": "confirmed"})
+    assert get(client, Order, client.ids["order"]).status == "confirmed"  # reopened
 
 
 # --- calls ---------------------------------------------------------------------------------

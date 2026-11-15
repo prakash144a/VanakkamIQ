@@ -6,12 +6,34 @@
     <h1>Orders</h1>
     <p class="muted">Phone orders appear here the moment they're confirmed.</p>
   </div>
+  <div class="row">
+  <form method="post" action="/app/orders/accepting" {% if not paused_since %}data-confirm="Stop taking orders? The AI will tell callers you're not taking orders right now. They can still ask questions or leave a message."{% endif %}>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="accepting" value="{{ '1' if paused_since else '0' }}">
+    <button class="switch" type="submit" role="switch" aria-checked="{{ 'false' if paused_since else 'true' }}" aria-label="Accepting orders">
+      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+      <span class="switch-text">{{ 'Orders paused' if paused_since else 'Accepting orders' }}</span>
+    </button>
+  </form>
+  {% set prep = b.prep_minutes or 20 %}
+  <form class="prep" method="post" action="/app/orders/prep" title="How long new orders take. The AI quotes this to callers; orders already placed keep their time.">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" name="change" value="down" aria-label="5 minutes less" {{ 'disabled' if prep <= prep_limits[0] }}>&minus;</button>
+    <span aria-live="polite">Ready in <strong>{{ prep }}</strong> min</span>
+    <button type="submit" name="change" value="up" aria-label="5 minutes more" {{ 'disabled' if prep >= prep_limits[1] }}>+</button>
+  </form>
   <button class="btn" type="button" data-sound-toggle aria-pressed="false">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
     <span data-sound-label>Turn on sound alerts</span>
   </button>
+  </div>
 </div>
 
+{% if paused_since %}
+<div class="alert alert-error paused-banner" role="status">
+  <strong>Not accepting orders</strong> since {{ paused_since.strftime('%I:%M %p').lstrip('0') }}. The AI tells callers you're not taking orders right now; they can still ask questions or leave a message.
+</div>
+{% endif %}
 <div id="board" data-poll="/app/orders/board" data-poll-seconds="5" aria-live="polite">
   {% include "dashboard/_board.html" %}
 </div>

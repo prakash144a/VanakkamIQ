@@ -40,7 +40,20 @@
   <section class="card">
     <fieldset>
       <legend><h2>Phone numbers</h2></legend>
-      {{ f.text('phone_number', 'VanakkamIQ number', type='tel', required=True, hint='Changing it here does not move the number in Telnyx; update the SIP connection too.') }}
+      <label class="check check-block"><input type="checkbox" name="listed" {{ f.checked('listed') }}>
+        <span><strong>Listed on VanakkamIQ</strong><br><span class="muted small">Callers can order from it through the VanakkamIQ number.</span></span></label>
+      <div class="grid-2">
+        {{ f.text('latitude', 'Latitude', placeholder='47.6101', attrs='inputmode="decimal"') }}
+        {{ f.text('longitude', 'Longitude', placeholder='-122.2015', attrs='inputmode="decimal"', hint='For "near me". Left empty, they are found from the address when Azure Maps is set up.') }}
+      </div>
+      <div class="field">
+        <label for="phone_line">Dedicated phone line (add-on)</label>
+        <select id="phone_line" name="phone_line">
+          {% for key, label in phone_line_states.items() %}<option value="{{ key }}" {% if v.get('phone_line', 'active') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <span class="hint">Without an active line the business is on VanakkamIQ ordering only; calls to its number aren't answered.</span>
+      </div>
+      {{ f.text('phone_number', 'VanakkamIQ number', type='tel', hint='Needed when the line is being set up, active or paused. Changing it here does not move the number in Telnyx.') }}
       {{ f.staff_phones() }}
     </fieldset>
   </section>

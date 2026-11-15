@@ -67,6 +67,20 @@ def test_incoming_call_is_sent_to_openai_with_the_dialed_number(tmp_path):
     assert sent["to"] == openai_sip_uri("proj_TestProject123") == "sip:proj_TestProject123@sip.api.openai.com;transport=tls"
     assert {"name": "X-Called-Number", "value": "+13125550142"} in sent["custom_headers"]
     assert {"name": "X-VIQ-Leg", "value": "v3:leg-abc"} in sent["custom_headers"]
+    # The caller, not the dialed number, must reach OpenAI as the caller.
+    assert sent["from"] == "+15551230000"
+    assert {"name": "X-Caller-Number", "value": "+15551230000"} in sent["custom_headers"]
+
+
+@respx.mock
+def test_caller_id_refused_still_routes_with_the_header(tmp_path):
+    transfer = respx.post(url__regex=TRANSFER).mock(side_effect=[
+        httpx.Response(422, json={"errors": [{"detail": "invalid from"}]}), httpx.Response(200, json={"data": {}})])
+    with TestClient(create_app(app_settings(tmp_path), FakeConnection)) as client:
+        raw, headers = signed(call_initiated())
+        assert client.post("/voice/telnyx/webhook", content=raw, headers=headers).json() == {"routed": True}
+    retry = json.loads(transfer.calls.last.request.content)
+    assert "from" not in retry and {"name": "X-Caller-Number", "value": "+15551230000"} in retry["custom_headers"]
 
 
 def test_webhook_refused_without_a_configured_key(tmp_path):
@@ -113,6 +127,28 @@ async def test_routed_call_finds_its_business_and_transfers_with_the_voice_api(s
     async with services.session_factory() as db:
         convo = await db.scalar(select(Conversation))
     assert (convo.dialed_number, convo.routed_by) == ("+15555550100", "X-Called-Number")
+
+
+@respx.mock
+async def test_routed_caller_is_the_caller_not_the_dialed_number(services):
+    respx.post(url__regex=ACCEPT).mock(return_value=httpx.Response(200))
+    await _two_businesses(services)
+    # Telnyx put the dialed business number in From; X-Caller-Number has the real caller.
+    headers = telnyx_translated_headers("+15555550100") + [
+        {"name": "X-Called-Number", "value": "+15555550100"}, {"name": "X-Caller-Number", "value": "+14255550188"}]
+    await services.call_manager.handle_incoming("rtc_who", headers)
+    conn = services.connections[-1]
+    await conn.wait_until_greeted()
+    await end_call(conn, services.call_manager.active["rtc_who"])
+    # Without the header, a business number in From is never taken as a customer.
+    await services.call_manager.handle_incoming("rtc_who2", telnyx_translated_headers("+15555550199") + [
+        {"name": "X-Called-Number", "value": "+15555550100"}])
+    conn2 = services.connections[-1]
+    await conn2.wait_until_greeted()
+    await end_call(conn2, services.call_manager.active["rtc_who2"])
+    async with services.session_factory() as db:
+        phones = [c.caller_phone for c in await db.scalars(select(Conversation).order_by(Conversation.id))]
+    assert phones == ["+14255550188", None]
 
 
 @respx.mock

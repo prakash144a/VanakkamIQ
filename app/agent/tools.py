@@ -30,6 +30,8 @@ class ToolContext:
     notifier: "Notifier"
     bus: "EventBus"
     state: dict[str, Any] = field(default_factory=dict)  # per-call scratch space (e.g. draft order id)
+    source: str = "restaurant_line"  # restaurant_line | vanakkamiq (app/core/scope.py)
+    channel: str = "call"
 
 
 Handler = Callable[[ToolContext, dict], Awaitable[dict]]

@@ -68,6 +68,7 @@ async def request_callback(ctx: ToolContext, name: str | None, phone: str | None
     if name:
         ctx.state.setdefault("customer_name", name)
     await ctx.notifier.callback_requested(business, name, callback_phone, message)
-    await ctx.notifier.callback_received(business, callback_phone)
+    if ctx.channel == "call":  # in a chat, the reply itself says so
+        await ctx.notifier.callback_received(business, callback_phone)
     ctx.bus.publish(ctx.business_id, {"type": "callback.requested", "conversation_id": ctx.conversation_id})
     return {"ok": True, "instruction": "Confirm a team member will call them back shortly, then ask if there's anything else."}

@@ -13,12 +13,15 @@ from sqlalchemy.orm import lazyload
 from app.admin.auth import csrf_token
 from app.business_hours import DAY_NAMES, DAYS
 from app.business_types import TYPES, get_type, status_label
+from app.core.scope import order_badge
 from app.db.models import Business, Conversation, Handoff, Order
 from app.money import format_money
+from app.onboarding.service import PHONE_LINE_STATES
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals.update(
-    DAYS=DAYS, DAY_NAMES=DAY_NAMES, format_money=format_money, get_type=get_type, status_label=status_label,
+    DAYS=DAYS, DAY_NAMES=DAY_NAMES, format_money=format_money, order_badge=order_badge,
+    phone_line_states=PHONE_LINE_STATES, get_type=get_type, status_label=status_label,
     TYPES_JSON=json.dumps({k: {"catalog": t.catalog, "item": t.item, "takes_orders": t.takes_orders,
                                "catalog_example": t.catalog_example, "faq_example": t.faq_example}
                            for k, t in TYPES.items()}),

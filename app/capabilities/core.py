@@ -27,7 +27,7 @@ async def request_callback(ctx: ToolContext, args: dict) -> dict:
 
 async def end_call(ctx: ToolContext, args: dict) -> dict:
     ctx.call.request_hangup()
-    return {"ok": True, "instruction": "Say a short, warm goodbye now. The call will end right after."}
+    return {"ok": True, "instruction": "Say a warm goodbye in one short sentence (e.g. \"Thanks, see you soon!\", with their name if you know it). The call will end right after."}
 
 
 def core_tools(*, transfers: bool = True) -> list[Tool]:

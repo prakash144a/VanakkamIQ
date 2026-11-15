@@ -25,6 +25,7 @@
       {% endif %}
     </div>
     <p class="message-text">{{ h.message or h.reason }}</p>
+    {% if h.kind == 'dropped' %}<p class="muted small"><span class="chip chip-late">Cut off</span> The call dropped before the caller heard their order number. If they call again first, the AI picks it up and this moves to "Called back".</p>{% endif %}
     {% if h.outcome == 'failed' %}<p class="muted small">The AI tried to transfer this caller, but the transfer didn't connect.</p>{% endif %}
     <div class="row" style="justify-content:space-between">
       <a class="small" href="/app/calls/{{ h.conversation_id }}">See the call</a>

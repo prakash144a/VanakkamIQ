@@ -155,8 +155,8 @@ Status as of 2026-11-10 (end of session 1): **v12 is live on Azure** (revision `
 ## Live addresses (v12)
 | Address | What |
 |---|---|
-| https://vanakkamiq.nativemindsai.com | Public website (Gold theme), example calls, "Book a demo" |
-| https://owner.vanakkamiq.nativemindsai.com | Business dashboard (`/app`) and callers' order pages (`/o/...`) |
+| https://vanakkamiq.nativemindsai.com | Public website (Gold theme), example calls, "Book a demo"; callers' order pages (`/o/...`, the link in order texts) |
+| https://owner.vanakkamiq.nativemindsai.com | Business dashboard (`/app`) |
 | https://admin.vanakkamiq.nativemindsai.com | Platform admin (`/platform`) |
 | `https://<default Azure address>` (`az containerapp show ... --query properties.configuration.ingress.fqdn`) | Default Azure address: OpenAI webhook (`/voice/openai/webhook`), Telnyx routing webhook (`/voice/telnyx/webhook`), `/healthz` |
 
@@ -174,7 +174,7 @@ All on managed certificates; DNS in the `nativemindsai.com` zone (`rg-nativemind
    - AI call summaries (7a): after a call, the call list should show a one- or two-sentence summary.
    - Team page: add a staff login and sign in with it.
 2. ~~Commit and push~~ done (`4598a99`).
-3. **6b: switch on routing for several businesses** before adding a second business: create the Telnyx Voice API app pointing at `/voice/telnyx/webhook`, put the Telnyx public key in `infra/secrets.local.json` as `telnyxPublicKey`, move one number, test, then the rest (`docs/telnyx-openai-sip.md`). The platform admin's business page shows how each call was routed.
+3. **6b: switch on routing for several businesses** before adding a second business (do it in the dev environment first, see *Scaling plan* below): create the Telnyx Voice API app pointing at `/voice/telnyx/webhook`, put the Telnyx public key in `infra/secrets.local.json` as `telnyxPublicKey`, move one number, test, then the rest (`docs/telnyx-openai-sip.md`). The platform admin's business page shows how each call was routed.
 4. Website follow-ups (optional): more example calls (a shop, after hours); privacy and terms pages; convert the call audio to a compressed format.
 
 ## Done this session (2026-11-09 → 2026-11-10)
@@ -187,11 +187,137 @@ All on managed certificates; DNS in the `nativemindsai.com` zone (`rg-nativemind
 - Logo **Hello bubble** (`app/admin/static/brand/BRAND.txt`); website in the Gold theme with example calls in the AI's real voice (Marin).
 - Custom domains: website, owner, admin.
 
+## Scaling plan: dev and prod environments (decided 2026-11-10, build before onboarding several businesses)
+Today everything runs in one resource group used for testing. Before more businesses go live: a **dev** environment
+for every change first, and **prod** only after dev has run well for a day, so onboarded businesses are never hit by
+an untested change.
+
+**Shared vs separate**
+
+| | Shared | Separate per environment |
+|---|---|---|
+| Telnyx | one account, its public key, billing | a Voice API app (`VanakkamIQ router - dev` / `- prod`, each pointing at its own app), phone numbers (dev: one or two test numbers), an API key each (revoke one without touching the other) |
+| OpenAI | the organization | **a project** (required): a project has one SIP address and sends `realtime.call.incoming` to every webhook it has, so a shared project would make both apps try to answer every call. Own project id, API key, webhook secret |
+| Azure | one container registry (build each image once) | resource group, Container App and its environment, logs, **database** |
+| Domains | `nativemindsai.com` zone | prod: `vanakkamiq.`, `owner.vanakkamiq.`, `admin.vanakkamiq.`; dev: e.g. `dev.vanakkamiq.`, `owner.dev.vanakkamiq.`, `admin.dev.vanakkamiq.` |
+| Email (ACS) | can be shared | |
+| Text messages | the verified toll-free number | dev: texts off, or only to our own test phones |
+| Settings | | `infra/secrets.dev.local.json`, `infra/secrets.prod.local.json` (git-ignored); later Azure Key Vault |
+
+Telnyx sub-accounts (separate billing per environment) are optional, later.
+
+**Which resource group is which:** keep the current `vanakkamiq-rg` as **prod** (it already has the website, owner and
+admin domains with certificates, and the working number); create **`vanakkamiq-dev-rg`** with dev domains, a dev
+Telnyx number and a dev OpenAI project. Do the 6b Telnyx Voice API setup in dev first.
+
+**Promotion flow**
+1. Build once into the shared registry (`vanakkamiq:vN`, tests run inside the build as today).
+2. Deploy vN to dev (migrations run on the dev database).
+3. Run it for a day: test calls to the dev numbers, logs, dashboards.
+4. Deploy the **same** vN image to prod (no rebuild). Roll back by deploying the previous tag.
+5. Migrations must work with both the old and the new app (add columns first, remove old ones a release later), so a
+   rollback never breaks on the database.
+
+**Scaling checklist**
+1. **Deploys and live calls (most important):** each call's link to OpenAI lives in the memory of the replica that
+   answered it, and the app runs one revision at a time (300 s grace). Test on dev whether a call survives a deploy.
+   For prod: deploy at quiet hours, or run two revisions side by side and shift traffic while the old one finishes its calls.
+2. **Replicas:** today 1-3. Calls mostly wait on the network, so one replica handles many. Prod: at least **2 always
+   running** (one crash doesn't stop calls), scale on CPU and memory. Dev: 1.
+3. **Database:** prod gets its **own PostgreSQL flexible server** with point-in-time backups and a proper firewall rule
+   (this is when the deferred firewall item is done). Dev can stay on the shared server.
+4. **Migrations once per deploy** (a separate step or a database lock), not in every replica at startup.
+5. **OpenAI limits:** concurrent Realtime calls depend on the prod project's usage tier; check and raise it ahead of onboarding.
+6. **Telnyx capacity:** channel plan / account limits sized to all businesses' busiest moment together.
+7. **Monitoring:** alerts on rejected calls, failed Telnyx/OpenAI webhooks, error logs, failed sign-in emails; daily
+   look during the dev soak and in prod.
+8. **Business isolation:** one database with `business_id` on every table is fine into the hundreds of businesses;
+   splitting by region or database only much later.
+
+**Work to do then**
+- Code: Bicep `environment` parameter (dev/prod); shared registry instead of one per resource group; min/max replicas
+  per environment; dev domains; deploy commands (`deploy dev vN`, `promote vN to prod`, each with its own settings
+  file); migrations once per deploy; optionally two revisions during a deploy; update `docs/azure-deploy.md`.
+- From Prakash: a dev OpenAI project with its webhook pointing at the dev app; a dev Telnyx number and dev Voice API
+  app; dev domain names.
+
+## VanakkamIQ ordering platform: common number (decided 2026-11-14, plan only, no code yet)
+Requirements and plan: the Claude doc "VanakkamIQ WhatsApp Ordering Agent: Requirements Spec" (sections Decisions made,
+Architecture, Customer profile and privacy wall, Order source indicator, Phased plan).
+
+- **Two products, one platform:** a marketplace on ONE VanakkamIQ toll-free number (calls, SMS, WhatsApp messages,
+  WhatsApp calls) that orders from any participating restaurant; and a dedicated restaurant phone line (today's product)
+  as an **add-on**. A restaurant can join the marketplace without a dedicated line.
+- **One common ordering core** (restaurants, menus, search, cart, confirm, status, people, credits) used by the restaurant
+  voice agent, the platform voice agent and the platform chat agent; a REST API and an MCP server are thin layers over it.
+  Our own agents call the core in-process (no network hop during live calls).
+- **Customer profile at VanakkamIQ level** (one person per phone number) linked to each restaurant's customer record.
+  Only the **name** crosses both ways. A restaurant line's orders, notes and transcripts are never visible to the
+  platform agent. VanakkamIQ orders at restaurant X show in X's customer history and are known to X's agent.
+  Customers can see and delete their VanakkamIQ profile. Enforced in the core by scope, not by prompts. Legal check:
+  restaurant agreement and privacy policy must allow reusing the name.
+- **Order source indicator:** every order records source (restaurant line / VanakkamIQ) and channel; badge on the board
+  ("Your line · Call", "VanakkamIQ · WhatsApp"); filters and billing use it.
+- **Phases:** 0 groundwork (LLC/EIN, Meta verification, toll-free number verified for voice + two-way SMS, Stripe,
+  privacy/terms, Washington marketplace sales-tax advice, dev/prod) · 1 foundation (core split, person profile, scope
+  wall with tests, order source, restaurants without a line; can start now) · 2 common number calls · 3 WhatsApp chat
+  with payment link · 4 SMS chat · 5 discovery across restaurants · 6 referrals, photos, WhatsApp calls, courier delivery.
+- Still to settle: seller of record, cancellation/refund policy, pay in chat vs at pickup, add-on pricing.
+- 🟡 **Phase 1 written (v23, migration 0009; not deployed):** `app/core/` (scope, people, ordering): the voice tools are now
+  thin wrappers over the core. `people` table (one per phone, backfilled from existing customers; latest confirmed name
+  wins) linked from `customers.person_id`; restaurant lines greet a first-time caller by their VanakkamIQ name.
+  `profile_for(scope, phone)` enforces the wall (tests prove it). `orders.source` / `orders.channel` with a badge on
+  the board, closed list and customer page. `businesses.phone_line` add-on status (none / requested / setting_up /
+  active / paused / cancelled): only an active line answers; a business can be created with no number.
+- 🟡 **Phase 2 written (v24, migration 0010; not deployed):** calls to `PLATFORM_NUMBERS` (the VanakkamIQ common
+  number; Bicep `platformNumbers`) reach the VanakkamIQ ordering assistant: `find_restaurant` / `select_restaurant`,
+  then the same ordering tools (orders carry source `vanakkamiq`). Platform conversations have no business
+  (transcripts stay with VanakkamIQ); messages go to the restaurant's Return calls ("Via VanakkamIQ: ...") or to the
+  new **Platform admin → VanakkamIQ line** inbox. `businesses.listed` switch. Settings: `PLATFORM_NAME`,
+  `PLATFORM_TIMEZONE`, `PLATFORM_VOICE`, `PLATFORM_GREETING`, `PLATFORM_CALL_NOTICE`.
+- 🟡 **Phases 3-4 written (v25, migration 0011; not deployed):** one chat agent (`app/chat/`, OpenAI Chat Completions,
+  `OPENAI_CHAT_MODEL`) for **WhatsApp** (Meta Cloud API direct: `/whatsapp/webhook`, signature-checked; buttons, lists,
+  location) and **SMS** (Telnyx messaging webhook `/sms/webhook` on the common number; numbered replies, short).
+  Same platform tools and core; chat state per customer, carts cleared after `CHAT_CART_MINUTES`; incoming messages
+  de-duplicated. HELP / STOP / START / DELETE MY DATA. WhatsApp orders get ready/cancelled updates in WhatsApp; chat
+  orders aren't texted a confirmation. Owner portal **Order links** page: WhatsApp link + QR code + SMS link with
+  "(ref: slug)" so the chat starts with that restaurant. Pay at pickup for now. Config to add: WHATSAPP_PHONE_NUMBER_ID,
+  WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_NUMBER (Bicep params exist).
+- 🟡 **Phase 5 written (v26, migration 0012; not deployed):** `find_dish` (dish name, or a craving matched against
+  descriptions and tags, across every listed restaurant; taking-orders first, then match, then distance),
+  `nearby_restaurants`, `set_location` (address / ZIP via Azure Maps, `AZURE_MAPS_KEY`), on the phone line and in chat.
+  WhatsApp one-tap location request; shared or given locations saved on the person and confirmed on later chats; a
+  restaurant link is a location hint. Restaurants get latitude/longitude (platform admin, or from the address).
+  `DISCOVERY_RADIUS_MILES` (15).
+- 🟡 **Phase 6 written (v27, migration 0013; not deployed):** referrals and credits (`credit_entries` ledger, invite
+  codes, sign-up credit released on the first completed VanakkamIQ order above a minimum, two-level rewards, monthly
+  cap, one sign-up credit per phone and address; CREDITS command; **Platform admin → Referrals**), off until
+  `REFERRALS_ENABLED` (legal review). WhatsApp templates for updates outside 24 h (`WHATSAPP_TEMPLATE_ORDER_UPDATE`).
+  Customer photos on WhatsApp are described by the model and searched (`find_dish`); `dish_photo` sends a dish's
+  photo. **VanakkamIQ line** page: last-30-days use and messaging cost per channel.
+- **Turning it all on:** `docs/vanakkamiq-platform-setup.md` lists every setting and where it comes from.
+- **Launch scope (decided 2026-11-15):** orders through the VanakkamIQ number are **pickup only** and **paid at the
+  restaurant**; WhatsApp is **messaging only**. A restaurant's own line keeps its own pickup/delivery settings.
+- ⏳ **Pending (decided 2026-11-15):**
+  - **Payment options:** paying in the chat (Stripe Connect payment links, receipts, refunds; spec F1-F3), which is
+    also when credits can be spent. Needs: seller of record, refund policy, Stripe account. Until then: pay at the
+    restaurant.
+  - **Delivery:** courier delivery (DoorDash Drive / Uber Direct), fee shown before confirming (spec G2-G3). Needs a
+    courier contract. Until then: pickup only (`PLATFORM_DELIVERY_ENABLED=false`).
+  - **WhatsApp calls:** Meta's business calling for US numbers. Until then: WhatsApp messaging only.
+  - **Promotions:** to be built as a complete suite, not piecemeal: marketing opt-in kept separately from order
+    updates, approved marketing templates, audience selection (by restaurant, area, past orders), scheduling, opt-out
+    and frequency limits, per-campaign results, and costs (spec J2 promotions).
+
 ## Deferred / on hold (decided 2026-11-09 / 2026-11-10)
 - ⏸ **Receptionist module (appointments, 7b)**: not needed for now.
 - ⏸ **Automatic phone number purchase and billing**: later; numbers are bought in Telnyx and businesses onboarded by a platform admin (from Demo requests).
 - ⏸ **7c media-stream bridge** (Gemini Live / backup model), **7d WhatsApp and web chat**, **7e payments and POS**: on hold.
-- ⏸ **Text messages (SMS)**: on hold because of the cost (Telnyx messaging profile + 10DLC registration, per-message fees). The code is done and switches on once the number has a messaging profile; until then confirmations, "ready" and "message received" texts are skipped and logged.
+- 🟡 **Text messages (SMS)** (written, v14; decided 2026-11-10): one VanakkamIQ **toll-free** number (`SMS_FROM`) sends every business's texts (no per-business 10DLC). Order confirmed (one segment: number, tracking link, "Reply STOP to opt out"; no price), order ready and order cancelled, each switchable per business (migration 0005). Waiting on: registering NativeMinds AI Labs as an LLC and its EIN (needed for toll-free verification), plus a privacy policy and SMS terms page on the website. Then: buy the toll-free number, messaging profile, verification, set `smsFrom`, deploy. Full steps: `docs/telnyx-sms.md`.
+- 🟡 **Open orders and ready times** (written, v15): each business sets a preparation time (minutes); confirming an order sets `ready_by` = order time + preparation time, and the AI tells the caller "ready in about N minutes, around 7:15". A caller ringing back hears the order's status and approximate ready time; if it's past that time and not ready, the AI apologizes and leaves a "late order" message in Return calls so the team calls back. Cancel or change requests always go to a person, at any stage; staff cancel on the board and the cancellation text has its own switch. Board shows "ready by", a Late badge and a small "− Ready in 20 min +" control (v16; any staff, 5-minute steps, 5–240, new orders only); the order page shows the expected time.
+- 🟡 **Calls cut off mid-order** (written, v19; migration 0006): a call that ends without the AI ending it, before the caller heard their order number (unfinished order, or confirmed but the number line never finished playing), is marked **Cut off mid-order** (status `dropped`). With the per-business switch on (default), it goes to Return calls with the unfinished items or the confirmed order number, and staff get an alert. If the caller rings back within 24 hours, the AI says it looks like they got cut off, apologizes and offers to pick up where they left off; when that call goes normally, the request moves to Called back ("Caller called back"). Calls the AI ended itself stay "Order not finished". The phone network doesn't say why a call ended, so a caller who hangs up on purpose mid-order also counts.
+- 🟡 **Call notice** (written, v21; migration 0007; decided 2026-11-11): every call opens with a short notice that the caller is talking to an AI assistant and the call is transcribed (consent under all-party-consent state laws, and AI disclosure). Standard wording by default; businesses can reword it in Settings but not remove it. Still to do with a lawyer once the LLC exists: privacy policy, business terms (each business responsible for local rules; VanakkamIQ processes data for them), and no health businesses until HIPAA business-associate agreements with OpenAI and Microsoft are signed.
+- 🟡 **Menu photos and the Accepting-orders switch** (written, v22; migration 0008; decided 2026-11-14): one photo per item (table ready for several) in a private Azure Blob Storage container (`viqmedia...`, shared keys off, the app's managed identity writes it; served by the app at `/media/<key>`, cached forever). Uploads are checked (JPEG/PNG/WebP, 10 MB), turned upright, resized to 1200 px plus a 320 px thumbnail, and stripped of phone metadata such as GPS. Photos survive a JSON or text menu re-import (matched by code, then name). Orders board: an "Accepting orders" switch (any staff); paused, the AI takes no orders but still answers questions and takes messages, and a banner shows since when. Later: several photos per item, photos in the JSON file, auto-suggested descriptions and tags from a photo, image similarity for photo search (WhatsApp phase).
 - ⏸ **Database firewall** (lowest priority): keep the existing PostgreSQL firewall rules for now, including the allow-everything rule. Later: add the app's outbound IPs as a rule and remove `AllowAll_*`.
 
 ## Verification

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.business_hours import DAYS, local_now
 from app.business_types import DEFAULT_TYPE, TYPES, get_type
 from app.db.models import (
-    Business, CatalogCategory, CatalogItem, Faq, Modifier, ModifierGroup, PhoneNumber, StaffUser,
+    Business, CatalogCategory, CatalogItem, CatalogItemPhoto, Faq, Modifier, ModifierGroup, PhoneNumber, StaffUser,
 )
 from app.onboarding.menu_import import ParsedCategory, parse_faq_text, parse_menu_text, parse_money
 from app.voice.sip_headers import normalize_e164
@@ -125,6 +125,17 @@ def closures_to_text(closures: list[dict] | None) -> str:
     return "\n".join(f"{c['date']} {c.get('note', '')}".strip() for c in closures or [])
 
 
+PHONE_LINE_STATES = {
+    "none": "No dedicated line (VanakkamIQ ordering only)",
+    "requested": "Requested",
+    "setting_up": "Setting up",
+    "active": "Active: answering calls",
+    "paused": "Paused",
+    "cancelled": "Cancelled",
+}
+LINE_NEEDS_NUMBER = ("setting_up", "active", "paused")
+
+
 def parse_business_fields(
     form: Mapping[str, str], errors: list[str], *, platform: bool, takes_orders: bool = False, today: date | None = None,
 ) -> dict:
@@ -165,6 +176,7 @@ def parse_business_fields(
     values["language"] = language
     values["persona"] = get("persona") or None
     values["greeting"] = get("greeting")[:300] or None
+    values["call_notice"] = get("call_notice")[:200] or None
 
     hours: dict = {}
     for day in DAYS:
@@ -184,6 +196,31 @@ def parse_business_fields(
     values["closures"] = parse_closures(form.get("closures_text") or "", errors, today)
 
     # Ordering details: checked only when the ordering module is (or will be) on.
+    values["sms_order_confirmed"] = bool(form.get("sms_order_confirmed"))
+    values["sms_order_ready"] = bool(form.get("sms_order_ready"))
+    values["sms_order_cancelled"] = bool(form.get("sms_order_cancelled"))
+    values["callback_on_drop"] = bool(form.get("callback_on_drop"))
+    if platform:
+        values["listed"] = bool(form.get("listed"))
+        for key in ("latitude", "longitude"):
+            values[key] = None
+            if get(key):
+                try:
+                    values[key] = float(get(key))
+                except ValueError:
+                    errors.append(f"{key.capitalize()} should be a number like 47.6101.")
+        values["phone_line"] = get("phone_line") or "active"
+        if values["phone_line"] not in PHONE_LINE_STATES:
+            errors.append("Choose the dedicated phone line's status from the list.")
+            values["phone_line"] = "active"
+    values["prep_minutes"] = 20
+    if get("prep_minutes"):
+        try:
+            values["prep_minutes"] = int(get("prep_minutes"))
+            if not 1 <= values["prep_minutes"] <= 240:
+                raise ValueError
+        except ValueError:
+            errors.append("Preparation time should be a number of minutes between 1 and 240.")
     values["offers_pickup"] = bool(form.get("offers_pickup"))
     values["offers_delivery"] = bool(form.get("offers_delivery"))
     ordering_on = values["takes_orders"] if platform else takes_orders
@@ -219,7 +256,9 @@ def parse_business_fields(
     values["transcript_retention_days"] = int(retention) if retention else None
     if not platform and not takes_orders:
         # The owner's settings page has no ordering fields then; keep what's saved.
-        for key in ("offers_pickup", "offers_delivery", "tax_rate_bps", "large_order_cents"):
+        for key in ("offers_pickup", "offers_delivery", "tax_rate_bps", "large_order_cents",
+                    "sms_order_confirmed", "sms_order_ready", "sms_order_cancelled", "prep_minutes",
+                    "callback_on_drop"):
             values.pop(key)
     return values
 
@@ -230,14 +269,18 @@ def business_form_values(business: Business, phone_number: str | None = None) ->
         "name": business.name, "description": business.description or "", "address": business.address or "",
         "timezone": business.timezone, "business_type": business.business_type, "voice": business.voice,
         "language": business.language, "persona": business.persona or "", "greeting": business.greeting or "",
+        "call_notice": business.call_notice or "", "phone_line": business.phone_line or "active",
+        "latitude": "" if business.latitude is None else f"{business.latitude:.6f}",
+        "longitude": "" if business.longitude is None else f"{business.longitude:.6f}",
         "tax_rate": f"{business.tax_rate_bps / 100:g}" if business.tax_rate_bps else "",
         "large_order": f"{business.large_order_cents / 100:g}" if business.large_order_cents else "",
         "handoff_phone": business.handoff_phone or "", "notify_phone": business.notify_phone or "",
-        "closures_text": closures_to_text(business.closures),
+        "closures_text": closures_to_text(business.closures), "prep_minutes": str(business.prep_minutes or 20),
         "retention_days": str(business.transcript_retention_days or ""),
         "phone_number": phone_number or "",
     }
-    for key in ("takes_orders", "offers_pickup", "offers_delivery", "is_active", "transfers_enabled"):
+    for key in ("takes_orders", "offers_pickup", "offers_delivery", "is_active", "transfers_enabled",
+                "sms_order_confirmed", "sms_order_ready", "sms_order_cancelled", "callback_on_drop", "listed"):
         if getattr(business, key):
             v[key] = "on"
     for day in DAYS:
@@ -255,6 +298,8 @@ def new_form_defaults(business_type: str = DEFAULT_TYPE) -> dict:
     values = {
         "business_type": btype.key, "timezone": "America/New_York", "language": "en-US", "voice": "marin",
         "offers_pickup": "on", "is_active": "on", "transfers_enabled": "on",
+        "sms_order_confirmed": "on", "sms_order_ready": "on", "sms_order_cancelled": "on", "prep_minutes": "20",
+        "callback_on_drop": "on", "phone_line": "active", "listed": "on",
     }
     if btype.takes_orders:
         values["takes_orders"] = "on"
@@ -267,7 +312,7 @@ def new_form_defaults(business_type: str = DEFAULT_TYPE) -> dict:
 @dataclass
 class BusinessInput:
     fields: dict
-    phone_number: str
+    phone_number: str | None  # None: no dedicated line (yet)
     owner_name: str | None
     owner_email: str
     catalog: list[ParsedCategory] = field(default_factory=list)
@@ -287,7 +332,8 @@ def parse_form(form: Mapping[str, str]) -> tuple[BusinessInput | None, list[str]
     errors: list[str] = []
     get = lambda key: (form.get(key) or "").strip()  # noqa: E731
     fields = parse_business_fields(form, errors, platform=True)
-    phone_number = parse_phone(get("phone_number"), "VanakkamIQ phone number", errors, required=True)
+    phone_number = parse_phone(get("phone_number"), "VanakkamIQ phone number", errors,
+                               required=fields.get("phone_line") in LINE_NEEDS_NUMBER)
 
     owner_email = get("owner_email").lower()
     if not _EMAIL.match(owner_email):
@@ -353,18 +399,38 @@ async def replace_catalog(db: AsyncSession, business_id: int, catalog: list[Pars
 
     Options are deleted explicitly rather than left to ON DELETE CASCADE, so no database
     (SQLite doesn't enforce foreign keys by default) can leave them attached to a reused id."""
+    # Keep each item's photos: re-attach them to the new item with the same code, else the same name.
+    kept: dict[tuple[str, str], list[tuple]] = {}
+    rows = await db.execute(
+        select(CatalogItem.external_id, CatalogItem.name, CatalogItemPhoto.key, CatalogItemPhoto.thumb_key,
+               CatalogItemPhoto.width, CatalogItemPhoto.height, CatalogItemPhoto.position)
+        .join(CatalogItemPhoto, CatalogItemPhoto.item_id == CatalogItem.id)
+        .where(CatalogItem.business_id == business_id).order_by(CatalogItemPhoto.position))
+    for external_id, name, *photo in rows:
+        if external_id:
+            kept.setdefault(("id", external_id.lower()), []).append(tuple(photo))
+        kept.setdefault(("name", name.lower()), []).append(tuple(photo))
+    await db.execute(delete(CatalogItemPhoto).where(CatalogItemPhoto.business_id == business_id))
     items = select(CatalogItem.id).where(CatalogItem.business_id == business_id)
     groups = select(ModifierGroup.id).where(ModifierGroup.menu_item_id.in_(items))
     await db.execute(delete(Modifier).where(Modifier.group_id.in_(groups)))
     await db.execute(delete(ModifierGroup).where(ModifierGroup.menu_item_id.in_(items)))
     await db.execute(delete(CatalogItem).where(CatalogItem.business_id == business_id))
     await db.execute(delete(CatalogCategory).where(CatalogCategory.business_id == business_id))
-    return await add_catalog(db, business_id, catalog)
+    count = await add_catalog(db, business_id, catalog)
+    await db.flush()
+    for item in await db.scalars(select(CatalogItem).where(CatalogItem.business_id == business_id)):
+        photos = (kept.get(("id", item.external_id.lower())) if item.external_id else None) \
+            or kept.get(("name", item.name.lower()))
+        for key, thumb_key, width, height, position in photos or []:
+            db.add(CatalogItemPhoto(business_id=business_id, item_id=item.id, key=key, thumb_key=thumb_key,
+                                    width=width, height=height, position=position))
+    return count
 
 
 async def create_business(db: AsyncSession, data: BusinessInput) -> CreatedBusiness:
     errors: list[str] = []
-    if problem := await phone_number_problem(db, data.phone_number):
+    if data.phone_number and (problem := await phone_number_problem(db, data.phone_number)):
         errors.append(problem)
     if await db.scalar(select(StaffUser).where(func.lower(StaffUser.email) == data.owner_email)):
         errors.append(f"{data.owner_email} already has a VanakkamIQ login.")
@@ -375,7 +441,8 @@ async def create_business(db: AsyncSession, data: BusinessInput) -> CreatedBusin
                         is_active=data.is_active, **data.fields)
     db.add(business)
     await db.flush()
-    db.add(PhoneNumber(business_id=business.id, e164=data.phone_number, carrier="telnyx"))
+    if data.phone_number:
+        db.add(PhoneNumber(business_id=business.id, e164=data.phone_number, carrier="telnyx"))
 
     db.add(StaffUser(business_id=business.id, email=data.owner_email, name=data.owner_name, role="owner"))
     item_count = await add_catalog(db, business.id, data.catalog)
@@ -418,7 +485,13 @@ async def setup_checklist(db: AsyncSession, business: Business) -> list[SetupChe
     items = await db.scalar(select(func.count()).select_from(CatalogItem).where(CatalogItem.business_id == business.id))
     faqs = await db.scalar(select(func.count()).select_from(Faq).where(Faq.business_id == business.id))
     owners = await db.scalar(select(func.count()).select_from(StaffUser).where(StaffUser.business_id == business.id))
-    checks = [SetupCheck("Phone number", bool(numbers), ", ".join(numbers) or "No number assigned")]
+    if business.phone_line in ("none", "requested", "cancelled"):
+        checks = [SetupCheck("Dedicated phone line", True, f"{PHONE_LINE_STATES[business.phone_line]}: "
+                             "orders come through VanakkamIQ only", required=False)]
+    else:
+        checks = [SetupCheck("Phone number", bool(numbers), ", ".join(numbers) or "No number assigned"),
+                  SetupCheck("Dedicated phone line", business.phone_line == "active",
+                             PHONE_LINE_STATES.get(business.phone_line, business.phone_line))]
     if business.takes_orders:
         checks.append(SetupCheck(btype.catalog, bool(items),
                                  f"{items} item(s)" if items else "Nothing yet; the AI can't take orders"))

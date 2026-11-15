@@ -237,3 +237,47 @@ def test_old_restaurant_links_redirect(client):
     sign_in(client)
     resp = client.get("/platform/restaurants/1/calls", follow_redirects=False)
     assert resp.status_code == 303 and resp.headers["location"] == "/platform/businesses/1/calls"
+
+
+def test_add_a_business_without_a_dedicated_line(client):
+    sign_in(client)
+    page = client.get("/platform/businesses/new")
+    assert 'name="phone_line"' in page.text and "No dedicated line" in page.text
+    resp = client.post("/platform/businesses", data={**valid_form(phone_line="none", phone_number=""),
+                                                     "csrf": csrf_from(page.text)})
+    assert resp.status_code == 200  # the new business's page
+    [business] = asyncio.run(_businesses(client.db_url))
+    assert business.phone_line == "none"
+    assert "Dedicated phone line" in resp.text and "VanakkamIQ only" in resp.text
+
+
+def test_the_vanakkamiq_line_page(client):
+    async def add():
+        engine = make_engine(client.db_url)
+        async with make_session_factory(engine)() as db:
+            from app.db.models import Conversation, Handoff
+            convo = Conversation(business_id=None, source="vanakkamiq", caller_phone="+15553330101", status="escalated")
+            db.add(convo)
+            await db.flush()
+            db.add(Handoff(business_id=None, conversation_id=convo.id, reason="Listing", outcome="callback_requested",
+                           callback_name="Arun", callback_phone="+15553330101", message="How do I list my restaurant?"))
+            await db.commit()
+        await engine.dispose()
+    asyncio.run(add())
+    sign_in(client)
+    page = client.get("/platform/line")
+    assert "How do I list my restaurant?" in page.text and "Messages for VanakkamIQ" in page.text
+    detail = client.get(re.search(r'href="(/platform/conversations/\d+)"', page.text).group(1))
+    assert detail.status_code == 200 and "VanakkamIQ line" in detail.text
+    message_id = re.search(r'/platform/line/messages/(\d+)/done', page.text).group(1)
+    client.post(f"/platform/line/messages/{message_id}/done", data={"csrf": csrf_from(page.text)})
+    assert "How do I list my restaurant?" not in client.get("/platform/line").text
+    assert "How do I list my restaurant?" in client.get("/platform/line?show=done").text
+
+
+def test_referrals_and_line_reports(client):
+    sign_in(client)
+    page = client.get("/platform/referrals")
+    assert page.status_code == 200 and "Referrals and credits" in page.text and "programme is off" in page.text
+    line = client.get("/platform/line")
+    assert "Last 30 days" in line.text and "WhatsApp" in line.text

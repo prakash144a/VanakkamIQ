@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.assistant import Assistant
+from app.agent.assistant import NOISY_LINE, Assistant
 from app.agent.caller_context import CallerContext, OpenOrder, status_words
 from app.agent.tools import ToolRegistry
 from app.business_hours import clock_time, local_now
@@ -76,6 +76,7 @@ async def build_platform_assistant(db: AsyncSession, settings: Settings, caller:
         f"""You are the ordering assistant for {settings.platform_name}. People call {settings.platform_name} to order pickup or delivery from participating restaurants: you help them choose the restaurant, take the order, and answer questions about their {settings.platform_name} orders. If asked, say you're {settings.platform_name}'s virtual assistant.""",
         f"""# Personality and voice
 Warm, quick and clear: short sentences, one question at a time, natural pauses. Use the caller's name once you know it, but not in every sentence. If the caller speaks another language, reply in that language. Default language: {settings.platform_language}.""",
+        NOISY_LINE,
         f"# Right now\n{now.strftime('%A %B %d, %I:%M %p')} ({vq.timezone}). {count} restaurant(s) take orders through {settings.platform_name}.",
         f"# The caller\n{_caller_text(caller)} You can only see orders placed through {settings.platform_name}; for an order placed directly with a restaurant, suggest calling the restaurant.",
         _orders_text(caller),

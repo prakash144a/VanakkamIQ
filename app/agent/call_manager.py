@@ -23,7 +23,7 @@ from app.notify.sms import Notifier
 from app.telephony.telnyx_routing import CALLER_HEADER, LEG_HEADER
 from app.voice.base import VoiceConnection
 from app.voice.openai_sip.calls_api import RealtimeCallsAPI
-from app.voice.session_config import build_realtime_session
+from app.voice.session_config import build_realtime_session, turn_detection
 from app.voice.sip_headers import caller_display_name, caller_number, header_values, numbers_in
 
 log = logging.getLogger(__name__)
@@ -162,6 +162,9 @@ class CallManager:
         session_cfg = build_realtime_session(
             model=model, instructions=instructions, voice=voice,
             tools=registry.definitions(), transcription_model=self.settings.openai_transcription_model,
+            noise_reduction=self.settings.realtime_noise_reduction,
+            turn=turn_detection(self.settings.realtime_turn_detection, self.settings.realtime_vad_eagerness,
+                                self.settings.realtime_vad_threshold, self.settings.realtime_vad_silence_ms),
         )
         try:
             await self.calls_api.accept(call_id, session_cfg)

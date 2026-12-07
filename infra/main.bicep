@@ -57,6 +57,16 @@ param demoRequestTo string = 'info@nativemindsai.com'
 @description('The VanakkamIQ common number(s), comma-separated (+18885550100). Empty until bought.')
 param platformNumbers string = ''
 
+@description('Noisy calls: caller noise reduction (near_field = phone at the ear, far_field = speakerphone/car, empty = off).')
+param realtimeNoiseReduction string = 'near_field'
+@description('Turn detection: semantic (model judges when the caller is done) or server (voice detector with a threshold).')
+@allowed(['semantic', 'server'])
+param realtimeTurnDetection string = 'semantic'
+@description('Semantic turn detection eagerness: low (waits longer), medium, high, auto.')
+param realtimeVadEagerness string = 'auto'
+@description('Server turn detection threshold, 0 to 1 (higher ignores more background sound), e.g. 0.7.')
+param realtimeVadThreshold string = '0.6'
+
 @description('WhatsApp Cloud API (Meta): the phone number id, and the number shown in restaurant links.')
 param whatsappPhoneNumberId string = ''
 param whatsappNumber string = ''
@@ -233,6 +243,10 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = if (deployApp) {
             { name: 'SITE_HOST', value: siteHost }
             { name: 'DEMO_REQUEST_TO', value: demoRequestTo }
             { name: 'PLATFORM_NUMBERS', value: platformNumbers }
+            { name: 'REALTIME_NOISE_REDUCTION', value: realtimeNoiseReduction }
+            { name: 'REALTIME_TURN_DETECTION', value: realtimeTurnDetection }
+            { name: 'REALTIME_VAD_EAGERNESS', value: realtimeVadEagerness }
+            { name: 'REALTIME_VAD_THRESHOLD', value: realtimeVadThreshold }
             { name: 'WHATSAPP_PHONE_NUMBER_ID', value: whatsappPhoneNumberId }
             { name: 'WHATSAPP_NUMBER', value: whatsappNumber }
             { name: 'MEDIA_STORAGE_URL', value: media.properties.primaryEndpoints.blob }

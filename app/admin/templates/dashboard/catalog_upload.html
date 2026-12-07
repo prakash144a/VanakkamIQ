@@ -19,6 +19,7 @@
   <div class="stat"><span class="stat-label">Changed</span><span class="stat-value">{{ preview.changed|length }}</span></div>
   <div class="stat"><span class="stat-label">Removed</span><span class="stat-value">{{ preview.removed|length }}</span></div>
   <div class="stat"><span class="stat-label">Unchanged</span><span class="stat-value">{{ preview.unchanged }}</span></div>
+  {% if preview.photos %}<div class="stat"><span class="stat-label">Photos to add</span><span class="stat-value">{{ preview.photos }}</span></div>{% endif %}
 </div>
 
 <div class="grid-3" style="align-items:start">

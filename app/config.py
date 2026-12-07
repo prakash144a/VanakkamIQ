@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     whatsapp_template_order_update: str = ""  # e.g. "order_update" with body {{1}} {{2}} {{3}}
     whatsapp_template_language: str = "en_US"
     sms_cost_cents: float = 0.7  # per text, each way: for the cost report
+    # AI-generated menu photos ("photo_prompt" in the menu JSON file)
+    openai_image_model: str = "gpt-image-2"
+    openai_image_quality: str = "medium"  # low | medium | high
     # Menu photos: Azure Blob Storage when set (signed in with the managed identity), else a local folder
     media_storage_url: str = ""
     media_container: str = "media"
@@ -68,6 +71,15 @@ class Settings(BaseSettings):
     openai_webhook_secret: str = ""
     openai_realtime_model: str = "gpt-realtime-2.1"
     openai_transcription_model: str = "gpt-4o-transcribe"
+    # Noisy calls (car, street, people talking nearby). Noise reduction: near_field (phone at the ear),
+    # far_field (speakerphone / car hands-free) or empty for off.
+    realtime_noise_reduction: str = "near_field"
+    # Turn detection: "semantic" (the model judges when the caller is done; eagerness low/medium/high/auto)
+    # or "server" (voice-activity detector; raise the threshold, 0 to 1, to ignore more background sound).
+    realtime_turn_detection: str = "semantic"
+    realtime_vad_eagerness: str = "auto"
+    realtime_vad_threshold: float = 0.6
+    realtime_vad_silence_ms: int = 600
     # AI-written call summaries (one small text-model call per finished call; off = rule-based summary)
     ai_summaries: bool = True
     openai_summary_model: str = "gpt-4.1-mini"

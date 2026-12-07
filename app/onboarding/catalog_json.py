@@ -13,6 +13,9 @@
               "aliases": ["chicken biriyani"],       optional: other names callers say
               "tags": ["spicy", "halal"],            optional
               "available": true,                     optional, default true
+              "photo": "https://...",                optional: a photo to add (freely licensed or yours)
+              "photo_credit": "Photo: A. B. / CC BY 4.0",  optional: shown on the photo credits page
+              "photo_prompt": "masala dosa with ...", optional: no photo? describe it for an AI-generated one
               "options": [                           optional
                 {
                   "name": "Spice level",             required
@@ -42,7 +45,8 @@ MAX_BYTES = 1_000_000
 MAX_ITEMS = 2_000
 MAX_PRICE_CENTS = 10_000_000  # $100,000
 
-_ITEM_KEYS = {"id", "name", "price", "description", "aliases", "tags", "available", "options"}
+_ITEM_KEYS = {"id", "name", "price", "description", "aliases", "tags", "available", "options", "photo",
+              "photo_credit", "photo_prompt"}
 _GROUP_KEYS = {"name", "min", "max", "choices"}
 _CHOICE_KEYS = {"name", "price", "available"}
 
@@ -222,7 +226,12 @@ def parse_catalog_json(raw: bytes | str) -> tuple[list[ParsedCategory], list[str
                 aliases=_words(raw_item.get("aliases"), i_where, "aliases", problems),
                 tags=_words(raw_item.get("tags"), i_where, "tags", problems, lower=True),
                 available=_bool(raw_item.get("available"), i_where, "available", problems),
+                photo_url=_text(raw_item.get("photo"), i_where, "photo", problems, required=False, limit=1000),
+                photo_credit=_text(raw_item.get("photo_credit"), i_where, "photo_credit", problems, required=False, limit=300),
+                photo_prompt=_text(raw_item.get("photo_prompt"), i_where, "photo_prompt", problems, required=False, limit=1000),
             )
+            if item.photo_url and not item.photo_url.startswith("https://"):
+                problems.add(i_where, "\"photo\" should be a link starting with https://.")
             options = raw_item.get("options")
             if options is not None and not isinstance(options, list):
                 problems.add(i_where, "\"options\" should be a list of option groups.")
@@ -253,8 +262,9 @@ def _money(cents: int) -> float | int:
     return cents // 100 if cents % 100 == 0 else cents / 100
 
 
-def catalog_to_json(categories: list, items: list) -> dict:
-    """The current catalog (CatalogCategory / CatalogItem rows) in the upload format."""
+def catalog_to_json(categories: list, items: list, media_base: str = "") -> dict:
+    """The current catalog (CatalogCategory / CatalogItem rows) in the upload format. Photos are links
+    to our own copies, so uploading the file again keeps them as they are."""
     def item_json(i) -> dict:
         out: dict = {}
         if i.external_id:
@@ -268,6 +278,10 @@ def catalog_to_json(categories: list, items: list) -> dict:
             out["tags"] = list(i.tags)
         if not i.is_available:
             out["available"] = False
+        if i.photos and media_base:
+            out["photo"] = f"{media_base}/media/{i.photos[0].key}"
+            if i.photos[0].credit:
+                out["photo_credit"] = i.photos[0].credit
         if i.modifier_groups:
             out["options"] = [{
                 "name": g.name, "min": g.min_select, "max": g.max_select,
@@ -291,6 +305,7 @@ class CatalogChanges:
     unchanged: int = 0
     sections: int = 0
     total: int = 0
+    photos: int = 0  # photos to fetch or make after confirming
 
 
 def preview_changes(current: list, catalog: list[ParsedCategory]) -> CatalogChanges:

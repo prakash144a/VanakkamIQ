@@ -18,7 +18,7 @@
   {% endif %}
 </div>
 
-{% if saved.startswith('all') %}<div class="alert alert-success" role="status">{{ btype.catalog }} replaced: {{ saved[3:] }} items.</div>
+{% if saved.startswith('all') %}<div class="alert alert-success" role="status">{{ btype.catalog }} replaced: {{ saved[3:] }} items.{% if photos %} Adding {{ photos }} photo{{ '' if photos == 1 else 's' }} in the background: refresh in a minute or two.{% endif %}</div>
 {% elif saved %}<div class="alert alert-success" role="status">Saved. The AI uses it from the next call.</div>{% endif %}
 
 {% if sections %}

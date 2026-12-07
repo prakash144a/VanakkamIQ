@@ -23,6 +23,16 @@ from app.money import format_money
 MAX_PROMPT_FAQS = 30
 
 TRANSFER_HEADING = "# When to bring in a person (transfer_to_human)\n"
+NOISY_LINE = """# Noisy lines
+Callers may be driving, outside, or with other people around.
+- Only respond to the caller talking to you. Ignore traffic, music, radio, TV, and other people talking near them
+  or to them (for example "Kids, sit down", "What do you want to eat?"). Don't answer or comment on it.
+- If you hear only noise, a cough, or a cut-off fragment, don't react; keep going or wait for the caller.
+- If you were interrupted by a sound that wasn't the caller, pick up where you left off in a few words.
+- If you didn't clearly catch what the caller said, ask once, briefly: "Sorry, I didn't catch that. Could you say it
+  again?" Never guess, and never add, change or remove an order item based on something you didn't clearly hear.
+- If the line stays too noisy to understand after two tries, kindly suggest they call back from a quieter spot, or
+  offer to take a message."""
 CALL_BACK_HEADING = (
     "# When the caller needs a person\n"
     "We don't transfer calls. In these cases, tell the caller warmly that a team member will call them back in a "
@@ -106,6 +116,7 @@ async def build_instructions(db: AsyncSession, business: Business, btype: Busine
         f"""# Personality and voice
 {business.persona or btype.persona}
 Sound like a caring person, not a robot: short sentences, one question at a time, natural pauses. Use the caller's name once you know it, but not in every sentence. If the caller speaks another language, reply in that language. Default language: {business.language}.""",
+        NOISY_LINE,
         f"""# Right now
 {now.strftime('%A %B %d, %I:%M %p')} ({business.timezone}). We are {'OPEN' if open_now else 'CLOSED'}.
 Address: {business.address or 'not on file'}

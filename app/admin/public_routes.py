@@ -6,11 +6,24 @@ from sqlalchemy import select
 from app.admin.common import db_session, local, templates
 from app.business_hours import clock_time
 from app.business_types import get_type
-from app.db.models import Business, Order, PhoneNumber
+from app.db.models import Business, CatalogItem, CatalogItemPhoto, Order, PhoneNumber
 
 router = APIRouter()
 
 STEPS = ("confirmed", "in_progress", "ready", "completed")
+
+
+@router.get("/photo-credits")
+async def photo_credits(request: Request):
+    """Credits for freely licensed menu photos (their licences ask for one), and which images are AI-generated."""
+    async with db_session(request) as db:
+        rows = list(await db.execute(
+            select(CatalogItem.name, Business.name, CatalogItemPhoto.credit)
+            .join(CatalogItem, CatalogItem.id == CatalogItemPhoto.item_id)
+            .join(Business, Business.id == CatalogItemPhoto.business_id)
+            .where(CatalogItemPhoto.credit.is_not(None), Business.is_active.is_(True))
+            .order_by(Business.name, CatalogItem.name)))
+    return templates.TemplateResponse(request, "public/photo_credits.html", {"rows": rows})
 
 
 @router.get("/o/{token}")

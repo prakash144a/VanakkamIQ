@@ -1,6 +1,6 @@
 # VanakkamIQ ordering platform: turning it on
 
-Phases 1–6 are built (v27). Each part switches on when its settings are filled in
+Phases 1–6 are live (v31). Each part switches on when its settings are filled in
 `infra/secrets.local.json` (git-ignored) and the app is deployed. Nothing below needs a code change.
 Never paste these values into a chat or a committed file.
 
@@ -53,7 +53,7 @@ Optional app settings (defaults in brackets; set them as environment variables o
 
 ## 4. Discovery (Phase 5)
 
-Add `azureMapsKey` and deploy. Then re-save each restaurant in the platform admin (or type its latitude and
+Done 2026-12-06: Azure Maps account `vanakkamiq-maps` (Gen2, westus2), key in `azureMapsKey`. Then re-save each restaurant in the platform admin (or type its latitude and
 longitude): coordinates are filled from the address. Customers can then ask for a dish or "near me".
 
 ## 5. Referrals and credits (Phase 6)

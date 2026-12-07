@@ -25,6 +25,7 @@ from app.db.models import (
 from app.core import referrals
 from app.channels.links import chat_number, opening_message, qr_svg, sms_link, whatsapp_link
 from app.media import MAX_UPLOAD_BYTES, PhotoError, delete_quietly, new_keys, process_photo
+from app.onboarding.photo_import import photo_jobs, run_photo_jobs, start_photo_jobs
 from app.onboarding.catalog_json import MAX_BYTES, catalog_to_json, parse_catalog_json, preview_changes
 from app.onboarding.menu_import import (
     catalog_to_text, group_to_text, parse_menu_text, parse_money, parse_option_groups,
@@ -351,7 +352,8 @@ async def _catalog(db, business_id: int):
 
 
 @router.get("/catalog")
-async def catalog_page(request: Request, staff: StaffSession = Depends(current_staff), saved: str = ""):
+async def catalog_page(request: Request, staff: StaffSession = Depends(current_staff), saved: str = "",
+                       photos: int = 0):
     if not staff.business.takes_orders:
         return await page(request, staff, "dashboard/module_off.html", "catalog")
     async with db_session(request) as db:
@@ -361,7 +363,7 @@ async def catalog_page(request: Request, staff: StaffSession = Depends(current_s
     if loose:
         sections.insert(0, (None, loose))
     return await page(request, staff, "dashboard/catalog.html", "catalog", sections=sections,
-                      item_count=len(items), saved=saved)
+                      item_count=len(items), saved=saved, photos=photos)
 
 
 @router.post("/catalog/items/{item_id}/availability", dependencies=[Depends(check_csrf)])
@@ -554,7 +556,7 @@ async def catalog_export(request: Request, staff: StaffSession = Depends(current
     async with db_session(request) as db:
         categories, items = await _catalog(db, staff.business.id)
     filename = f"{staff.business.slug}-{get_type(staff.business.business_type).catalog.lower()}.json"
-    return JSONResponse(catalog_to_json(categories, items),
+    return JSONResponse(catalog_to_json(categories, items, _media_base(request)),
                         headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
 
 
@@ -588,8 +590,10 @@ async def catalog_upload_preview(request: Request, staff: StaffSession = Depends
                           errors=errors, preview=None)
     async with db_session(request) as db:
         _, current = await _catalog(db, staff.business.id)
+    preview = preview_changes(current, catalog)
+    preview.photos = len(photo_jobs(catalog, _media_base(request)))
     return await page(request, staff, "dashboard/catalog_upload.html", "catalog", errors=[],
-                      preview=preview_changes(current, catalog), catalog_json=text)
+                      preview=preview, catalog_json=text)
 
 
 @router.post("/catalog/upload/confirm", dependencies=[Depends(check_csrf)])
@@ -603,7 +607,20 @@ async def catalog_upload_confirm(request: Request, staff: StaffSession = Depends
     async with db_session(request) as db:
         count = await replace_catalog(db, staff.business.id, catalog)
         await db.commit()
-    return go(f"/app/catalog?saved=all{count}")
+    jobs = photo_jobs(catalog, _media_base(request))
+    if jobs:
+        services = request.app.state.services
+        if services.settings.app_env == "test":
+            await run_photo_jobs(services, staff.business.id, jobs)
+        else:
+            start_photo_jobs(request.app, services, staff.business.id, jobs)
+    return go(f"/app/catalog?saved=all{count}" + (f"&photos={len(jobs)}" if jobs else ""))
+
+
+def _media_base(request: Request) -> str:
+    """Where our photos are served from, as the downloaded JSON file links them."""
+    settings = request.app.state.services.settings
+    return f"https://{settings.site_host}" if settings.site_host else settings.public_base_url.rstrip("/")
 
 
 # --- saved answers -------------------------------------------------------------------------

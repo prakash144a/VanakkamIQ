@@ -44,6 +44,9 @@ class ParsedItem:
     description: str | None = None
     available: bool = True
     external_id: str | None = None
+    photo_url: str | None = None  # JSON upload: a link to a photo to add (with photo_credit)
+    photo_credit: str | None = None
+    photo_prompt: str | None = None  # JSON upload: describe it, and an AI-generated photo is added
 
 
 @dataclass

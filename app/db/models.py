@@ -191,6 +191,7 @@ class CatalogItemPhoto(Base):
     width: Mapped[int] = mapped_column(Integer)
     height: Mapped[int] = mapped_column(Integer)
     position: Mapped[int] = mapped_column(Integer, default=0)
+    credit: Mapped[str | None] = mapped_column(String(300))  # licence credit, or "AI-generated image"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

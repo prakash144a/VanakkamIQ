@@ -71,6 +71,7 @@
       <div class="field">
         <label for="photo">{{ 'Replace the photo' if current else 'Add a photo' }}</label>
         <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+        {% if current and current.credit %}<span class="muted small">Current photo: {{ current.credit }}</span>{% endif %}
         <span class="hint">JPEG, PNG or WebP, up to 10 MB. A clear photo of the dish on a plain background works best. Location and other phone details are removed.</span>
         {% if current %}<label class="check"><input type="checkbox" name="remove_photo" {% if v.get('remove_photo') %}checked{% endif %}> Remove the photo</label>{% endif %}
       </div>

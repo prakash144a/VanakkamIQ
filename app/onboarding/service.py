@@ -403,7 +403,7 @@ async def replace_catalog(db: AsyncSession, business_id: int, catalog: list[Pars
     kept: dict[tuple[str, str], list[tuple]] = {}
     rows = await db.execute(
         select(CatalogItem.external_id, CatalogItem.name, CatalogItemPhoto.key, CatalogItemPhoto.thumb_key,
-               CatalogItemPhoto.width, CatalogItemPhoto.height, CatalogItemPhoto.position)
+               CatalogItemPhoto.width, CatalogItemPhoto.height, CatalogItemPhoto.position, CatalogItemPhoto.credit)
         .join(CatalogItemPhoto, CatalogItemPhoto.item_id == CatalogItem.id)
         .where(CatalogItem.business_id == business_id).order_by(CatalogItemPhoto.position))
     for external_id, name, *photo in rows:
@@ -422,9 +422,9 @@ async def replace_catalog(db: AsyncSession, business_id: int, catalog: list[Pars
     for item in await db.scalars(select(CatalogItem).where(CatalogItem.business_id == business_id)):
         photos = (kept.get(("id", item.external_id.lower())) if item.external_id else None) \
             or kept.get(("name", item.name.lower()))
-        for key, thumb_key, width, height, position in photos or []:
+        for key, thumb_key, width, height, position, credit in photos or []:
             db.add(CatalogItemPhoto(business_id=business_id, item_id=item.id, key=key, thumb_key=thumb_key,
-                                    width=width, height=height, position=position))
+                                    width=width, height=height, position=position, credit=credit))
     return count
 
 

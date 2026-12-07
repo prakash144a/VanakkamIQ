@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% block title %}Photo credits · VanakkamIQ{% endblock %}
+{% block body %}
+{% from "shared/_ui.html" import logo %}
+<main class="public-wrap">
+  <div class="card public-card">
+    <div>{{ logo(30) }}</div>
+    <h1>Photo credits</h1>
+    <p class="muted">Some menu photos are shared by their photographers under free licences, and some are AI-generated images of the dish. Thank you to everyone who shares their work.</p>
+    {% if rows %}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Dish</th><th scope="col">Restaurant</th><th scope="col">Credit</th></tr></thead>
+      <tbody>{% for dish, restaurant, credit in rows %}<tr><td>{{ dish }}</td><td>{{ restaurant }}</td><td>{{ credit|urlize(target='_blank', rel='noopener') }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted">No credited photos yet.</p>{% endif %}
+  </div>
+</main>
+{% endblock %}

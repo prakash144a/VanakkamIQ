@@ -1,34 +1,114 @@
 {
   "restaurant": {
     "name": "Restaurant",
-    "src": "/static/site/call-restaurant.wav",
-    "duration": 42.1,
+    "business": "Chennai Spice House",
+    "caller_voice": "shimmer",
+    "caller": "Dhivya, a woman in her late twenties and a regular customer; cheerful, friendly and casual, happy to be recognized",
+    "src": "/static/site/calls/restaurant.wav",
+    "duration": 41.1,
     "lines": [
       ["ai", 0.0, "Vanakkam, Dhivya! Thanks for calling Chennai Spice House. Lovely to hear from you again. Would you like your usual chicken biryani?"],
-      ["caller", 8.1, "Hi! Yes, please. Can you make it medium spicy? And add a mango lassi."],
-      ["ai", 14.4, "Of course. One chicken biryani, medium spice, and one mango lassi. That comes to $22.66 with tax. Pickup or delivery?"],
-      ["caller", 23.65, "Pickup, around seven fifteen."],
-      ["ai", 26.5, "Perfect. Your order number is 1024, ready for pickup at 7:15. Anything else I can help with?"],
-      ["caller", 33.55, "No, that's it. Thank you!"],
-      ["ai", 36.6, "Thank you, Dhivya. See you at 7:15. Have a lovely evening!"]
+      ["caller", 7.67, "Hi! Yes, please. Can you make it medium spicy? And add a mango lassi."],
+      ["ai", 13.77, "Of course. One chicken biryani, medium spice, and one mango lassi. That comes to $22.66 with tax. Pickup or delivery?"],
+      ["caller", 22.94, "Pickup, around seven fifteen."],
+      ["ai", 25.96, "Perfect. Your order number is 1024, ready for pickup at 7:15. Anything else I can help with?"],
+      ["caller", 33.95, "No, that's it. Thank you!"],
+      ["ai", 36.45, "Thank you, Dhivya. See you at 7:15. Have a lovely evening!"]
     ]
   },
-  "salon": {
-    "name": "Salon",
-    "src": "/static/site/call-salon.wav",
-    "duration": 48.9,
+  "grocery": {
+    "name": "Grocery",
+    "business": "Madurai Fresh Market",
+    "caller_voice": "ash",
+    "caller": "Karthik, a man in his thirties calling his neighborhood grocery on the way home from work; easygoing and practical",
+    "src": "/static/site/calls/grocery.wav",
+    "duration": 50.3,
     "lines": [
-      ["ai", 0.0, "Vanakkam! Thanks for calling Glow Hair Studio. How can I help you today?"],
-      ["caller", 5.05, "Hi, how much is a women's haircut? And are you open on Sunday?"],
-      ["ai", 9.25, "A women's haircut starts at $45. On Sundays we're open from ten to four."],
-      ["caller", 15.3, "Great. Could I talk to Maya about colouring my hair?"],
-      ["ai", 19.65, "Maya's with a client right now, but she'll call you back in a few minutes. May I have your name?"],
-      ["caller", 25.15, "It's Anita."],
-      ["ai", 27.8, "Thanks, Anita. Is the number you're calling from the best one to reach you?"],
-      ["caller", 33.25, "Yes, it is."],
-      ["ai", 35.5, "Perfect. Maya will call you back shortly about hair colouring. Anything else I can help with?"],
-      ["caller", 41.95, "No, that's all. Thank you!"],
-      ["ai", 45.2, "You're welcome, Anita. Have a wonderful day!"]
+      ["ai", 0.0, "Vanakkam! Thanks for calling Madurai Fresh Market. How can I help you today?"],
+      ["caller", 5.01, "Hi, do you have fresh curry leaves today? And the ten-pound bag of Sona Masoori rice?"],
+      ["ai", 11.23, "Yes, both are in stock. Curry leaves are $1.49 a bunch, and the ten-pound Sona Masoori is $16.99. Would you like me to keep them for pickup?"],
+      ["caller", 21.52, "Yes, please. Two bunches of curry leaves and one bag of rice. I'll come by around five."],
+      ["ai", 28.7, "Sure. May I have your name for the order?"],
+      ["caller", 31.31, "It's Karthik."],
+      ["ai", 32.79, "Thanks, Karthik. Two bunches of curry leaves and one ten-pound Sona Masoori, that's $19.97. Your order number is 2047, ready for pickup at five. Anything else?"],
+      ["caller", 44.54, "No, that's all. Thanks!"],
+      ["ai", 47.32, "You're welcome, Karthik. See you at five!"]
+    ]
+  },
+  "plumber": {
+    "name": "Plumber",
+    "business": "Evergreen Plumbing",
+    "caller_voice": "echo",
+    "caller": "David, a man in his forties calling a plumber late at night; worried and a little hurried because his garage is flooding, but polite",
+    "src": "/static/site/calls/plumber.wav",
+    "duration": 45.9,
+    "lines": [
+      ["ai", 0.0, "Thanks for calling Evergreen Plumbing. Our office is closed for the night, but I can help. What's going on?"],
+      ["caller", 5.99, "Hi, my water heater is leaking. There's water all over the garage floor."],
+      ["ai", 12.09, "I'm sorry, that sounds stressful. I'll get this to our on-call plumber right away. What's the address?"],
+      ["caller", 19.0, "It's 4512 Maple Lane, in Bothell."],
+      ["ai", 22.84, "Thank you. And your name, and is this the best number to reach you?"],
+      ["caller", 26.81, "David. And yes, this number's fine."],
+      ["ai", 30.05, "Thanks, David. I've marked this urgent. Our on-call plumber will call you back shortly about the water heater leak at 4512 Maple Lane. Anything else I should pass on?"],
+      ["caller", 40.02, "No, that's it. Thanks."],
+      ["ai", 42.82, "You're welcome, David. Talk to you soon."]
+    ]
+  },
+  "auto": {
+    "name": "Auto repair",
+    "business": "Lakeside Auto Care",
+    "caller_voice": "coral",
+    "caller": "Meera, a woman in her thirties calling her car repair shop during a work break; friendly, a little busy",
+    "src": "/static/site/calls/auto.wav",
+    "duration": 42.6,
+    "lines": [
+      ["ai", 0.0, "Vanakkam! Thanks for calling Lakeside Auto Care. How can I help?"],
+      ["caller", 4.41, "Hi, how much is an oil change? And do I need an appointment?"],
+      ["ai", 9.01, "A full synthetic oil change is $79.99, and it takes about forty-five minutes. No appointment needed on weekdays before 4 PM."],
+      ["caller", 18.08, "Great. Also, I dropped off my Camry this morning for brakes. Is it ready yet?"],
+      ["ai", 24.26, "I can't see repair status from here, but I'll ask Raj to call you with an update. May I have your name?"],
+      ["caller", 30.13, "Sure, it's Meera."],
+      ["ai", 32.01, "Thanks, Meera. Is the number you're calling from the best one to reach you?"],
+      ["caller", 36.08, "Yes, it is."],
+      ["ai", 37.82, "Perfect. Raj will call you back about your Camry's brakes. Have a good day!"]
+    ]
+  },
+  "office": {
+    "name": "Tax office",
+    "business": "Iyer & Associates",
+    "caller_voice": "verse",
+    "caller": "Arjun, a man in his forties calling his accountant's office; relaxed, polite and matter-of-fact",
+    "src": "/static/site/calls/office.wav",
+    "duration": 44.6,
+    "lines": [
+      ["ai", 0.0, "Vanakkam! Thanks for calling Iyer and Associates. How can I help you today?"],
+      ["caller", 4.71, "Hi, I'd like to get my taxes done this year. What do I need to bring?"],
+      ["ai", 9.53, "Happy to help. Please bring your W-2s or 1099s, last year's return, and receipts for any deductions. A personal return starts at $250."],
+      ["caller", 21.54, "Okay. Can I talk to Kavya? She did my taxes last year."],
+      ["ai", 26.66, "Kavya's with a client right now, so I'll have her call you back today. May I have your name?"],
+      ["caller", 32.15, "It's Arjun Mehta."],
+      ["ai", 34.19, "Thanks, Arjun. Is this number the best one to reach you?"],
+      ["caller", 37.44, "Yes, it is."],
+      ["ai", 39.4, "Got it. Kavya will call you back today about this year's return. Have a great day, Arjun!"]
+    ]
+  },
+  "venue": {
+    "name": "Banquet hall",
+    "business": "Lotus Banquet Hall",
+    "caller_voice": "sage",
+    "caller": "Revathi, a woman in her fifties planning her daughter's engagement party; warm, excited and chatty",
+    "src": "/static/site/calls/venue.wav",
+    "duration": 52.8,
+    "lines": [
+      ["ai", 0.0, "Vanakkam! Thanks for calling Lotus Banquet Hall. How can I help?"],
+      ["caller", 5.17, "Hi, I'm planning my daughter's engagement in March, about a hundred and fifty guests. Is your hall big enough?"],
+      ["ai", 13.31, "Congratulations! Yes, our main hall seats up to 250, with parking for 120 cars. You can bring your own caterer or choose one from our list."],
+      ["caller", 23.6, "Lovely. Is it free on Saturday, March fourteenth?"],
+      ["ai", 27.68, "I can't check the calendar myself, but our events manager, Meenakshi, can. I'll have her call you back today with availability and pricing. May I have your name?"],
+      ["caller", 37.47, "Sure, it's Revathi."],
+      ["ai", 39.57, "Thanks, Revathi. Is this the best number to reach you?"],
+      ["caller", 43.02, "Yes, that's right."],
+      ["ai", 45.3, "Wonderful. Meenakshi will call you about Saturday, March fourteenth, for about 150 guests. Congratulations again!"]
     ]
   }
 }

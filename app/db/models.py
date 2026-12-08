@@ -41,6 +41,9 @@ class Business(Base):
     call_notice: Mapped[str | None] = mapped_column(Text)
     # Staff paused taking orders (busy kitchen, out of stock); None = taking orders
     orders_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When a platform admin let the business's logins into the owner portal (None = not yet: nobody can sign in).
+    # Admin onboarding creates businesses without it; the default only covers the demo seed and tests.
+    portal_access_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow)
     # The dedicated phone line add-on: none | requested | setting_up | active | paused | cancelled.
     # Only "active" lines answer calls; a business without one is listed on VanakkamIQ only.
     phone_line: Mapped[str] = mapped_column(String(20), default="active", server_default="active")

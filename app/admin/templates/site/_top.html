@@ -1,0 +1,14 @@
+  <header class="top">
+    <a class="brand" href="/" aria-label="VanakkamIQ home">
+      <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 8h36a10 10 0 0 1 10 10v22a10 10 0 0 1-10 10H28l-13 10v-10h-1A10 10 0 0 1 4 40V18A10 10 0 0 1 14 8z" fill="#A88334"/><rect x="19" y="23" width="5" height="12" rx="2.5" fill="#FFF8E6"/><rect x="29.5" y="17" width="5" height="24" rx="2.5" fill="#FFF8E6"/><rect x="40" y="21" width="5" height="16" rx="2.5" fill="#FFF8E6"/></svg>
+      <span class="word">Vanakkam<span class="iq">IQ</span></span>
+    </a>
+    <nav class="pill-nav" aria-label="Main">
+      <a href="/#features">What it does</a>
+      <a href="/#businesses"{% if page == 'industry' %} aria-current="page"{% endif %}>Businesses</a>
+      <a href="/#how">How it works</a>
+      <a href="/pricing"{% if page == 'pricing' %} aria-current="page"{% endif %}>Pricing</a>
+      <a href="{{ sign_in_url }}">Sign in</a>
+      <a class="cta" href="/#demo">Book a demo</a>
+    </nav>
+  </header>

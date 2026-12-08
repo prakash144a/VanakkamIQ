@@ -441,6 +441,9 @@ async def create_business(db: AsyncSession, data: BusinessInput) -> CreatedBusin
                         is_active=data.is_active, **data.fields)
     db.add(business)
     await db.flush()
+    # No owner-portal access yet: the platform admin finishes the setup, then gives access (which emails the owner).
+    # Set after the insert: SQLAlchemy fills the column default when None is passed to the constructor.
+    business.portal_access_at = None
     if data.phone_number:
         db.add(PhoneNumber(business_id=business.id, e164=data.phone_number, carrier="telnyx"))
 
@@ -498,6 +501,9 @@ async def setup_checklist(db: AsyncSession, business: Business) -> list[SetupChe
     checks += [
         SetupCheck("Opening hours", bool(business.hours), "Set" if business.hours else "Not set"),
         SetupCheck("Owner login", bool(owners), f"{owners} account(s)"),
+        SetupCheck("Owner dashboard access", business.portal_access_at is not None,
+                   f"Given {business.portal_access_at:%b %d, %Y}" if business.portal_access_at
+                   else "Not yet: the owner can't sign in until you give access", required=False),
         SetupCheck("Saved answers (FAQs)", bool(faqs), f"{faqs} saved answer(s)" if faqs else
                    "None yet: the AI can only share hours and address", required=not business.takes_orders),
         SetupCheck("Transfers to staff", bool(business.handoff_phone and business.transfers_enabled),

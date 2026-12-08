@@ -1,4 +1,4 @@
-"""The public website (milestone 5b): the home page and "Book a demo".
+"""The public website (milestone 5b): the home page, pricing, a page per kind of business and "Book a demo".
 
 A demo request is saved (platform admin → Demo requests) and emailed to DEMO_REQUEST_TO
 (info@nativemindsai.com) through Azure Communication Services, with Reply-To set to the visitor,
@@ -12,18 +12,20 @@ import re
 import time
 from collections import defaultdict, deque
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.admin.common import db_session, templates
 from app.auth.email import EmailError
 from app.db.models import DemoRequest
+from app.industries import BY_SLUG, INDUSTRIES
+from app.pricing import PRICING, growth_table, money, monthly_bill
 
 log = logging.getLogger(__name__)
 router = APIRouter()
 
 BUSINESS_TYPES = {"restaurant": "Restaurant or café", "retail": "Shop or store",
-                  "services": "Service business", "other": "Other"}
+                  "services": "Service business or office", "other": "Other"}
 _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _PHONE = re.compile(r"^[+\d][\d\s\-().]{6,24}$")
 LIMITS = {"name": 200, "business_name": 200, "email": 320, "phone": 40, "message": 3000}
@@ -63,6 +65,31 @@ def _sign_in_url(request: Request) -> str:
 async def home(request: Request):
     response = templates.TemplateResponse(request, "site/home.html", {
         "sign_in_url": _sign_in_url(request), "business_types": BUSINESS_TYPES, "rendered_at": int(time.time()),
+        "industries": INDUSTRIES,
+    })
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return response
+
+
+@router.get("/pricing", include_in_schema=False)
+async def pricing(request: Request):
+    p = PRICING
+    response = templates.TemplateResponse(request, "site/pricing.html", {
+        "sign_in_url": _sign_in_url(request), "page": "pricing", "p": p, "money": money, "rows": growth_table(p),
+        "cap_example": monthly_bill(1500, 280, p), "pricing_json": p.as_dict(),
+    })
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return response
+
+
+@router.get("/for/{slug}", include_in_schema=False)
+async def industry(request: Request, slug: str):
+    page = BY_SLUG.get(slug)
+    if not page:
+        raise HTTPException(404)
+    response = templates.TemplateResponse(request, "site/industry.html", {
+        "sign_in_url": _sign_in_url(request), "page": "industry", "i": page, "industries": INDUSTRIES,
+        "bill": page.bill(), "p": PRICING, "money": money,
     })
     response.headers["Cache-Control"] = "public, max-age=300"
     return response

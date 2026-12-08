@@ -74,6 +74,16 @@ async def find_staff(db, email: str) -> StaffUser | None:
     return await db.scalar(select(StaffUser).where(func.lower(StaffUser.email) == email.strip().lower()))
 
 
+async def find_staff_for_sign_in(db, email: str) -> StaffUser | None:
+    """A login that may sign in now: its business has been given owner-portal access by a platform admin.
+    Before that the sign-in screen behaves exactly as for an unknown address (no code is sent)."""
+    user = await find_staff(db, email)
+    if user is None:
+        return None
+    business = await db.get(Business, user.business_id)
+    return user if business is not None and business.portal_access_at is not None else None
+
+
 async def log_in_staff(request: Request, db, user: StaffUser) -> None:
     user.last_login_at = datetime.now(timezone.utc)
     await db.commit()
@@ -88,8 +98,10 @@ async def current_staff(request: Request) -> StaffSession:
         async with request.app.state.services.session_factory() as db:
             user = await db.get(StaffUser, user_id)
             business = await db.get(Business, user.business_id) if user else None
-        if user is not None and business is not None:
+        if user is not None and business is not None and business.portal_access_at is not None:
             return StaffSession(user, business)
+        if user_id is not None:  # login removed, or the business's access was taken away
+            request.session.pop("staff_user_id", None)
     raise HTTPException(status_code=303, headers={"Location": "/app/login"})
 
 

@@ -1,5 +1,7 @@
 """Platform admin (/platform): VanakkamIQ operators add and manage every business."""
 
+import html
+import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
@@ -10,6 +12,7 @@ from sqlalchemy.orm import lazyload
 from app.admin.auth import check_csrf, current_platform_admin, find_platform_admin, log_in
 from app.admin.common import conversation_view, db_session, duration, local, recent_calls, render
 from app.admin.login_flow import LoginScreen, check_code, screen, send_code
+from app.auth.email import EmailError
 from app.business_types import DEFAULT_TYPE, TYPES, get_type
 from app.core.geo import geocoder
 from app.core.platform import platform_business, platform_numbers
@@ -23,6 +26,7 @@ from app.onboarding.service import (
 )
 from app.usage import channel_usage, usage_since
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/platform")
 
 
@@ -203,6 +207,65 @@ async def set_status(request: Request, business_id: int, admin: PlatformAdmin = 
             business.is_active = form.get("active") == "1"
             await db.commit()
     return go(f"/platform/businesses/{business_id}")
+
+
+def _owner_sign_in_url(settings) -> str:
+    if settings.owner_host:
+        return f"https://{settings.owner_host}/app/login"
+    return f"{settings.public_base_url.rstrip('/')}/app/login"
+
+
+def welcome_email(business: Business, email: str, sign_in_url: str, contact: str) -> tuple[str, str, str]:
+    subject = f"Your VanakkamIQ dashboard for {business.name} is ready"
+    text = (f"Hello,\n\n{business.name} is set up on VanakkamIQ, and your dashboard is ready.\n\n"
+            f"Sign in at {sign_in_url} with this email address ({email}). There's no password: each time, "
+            "we email you a short sign-in code.\n\n"
+            "In your dashboard you can follow orders, calls and messages, and change your hours, menu and "
+            f"saved answers.\n\nQuestions? Just reply to this email or write to {contact}.\n\nThe VanakkamIQ team")
+    esc = html.escape
+    body = (f"<p>Hello,</p><p><strong>{esc(business.name)}</strong> is set up on VanakkamIQ, and your dashboard is "
+            f"ready.</p><p><a href=\"{esc(sign_in_url)}\">Sign in to your dashboard</a> with this email address "
+            f"({esc(email)}). There's no password: each time, we email you a short sign-in code.</p>"
+            "<p>In your dashboard you can follow orders, calls and messages, and change your hours, menu and saved "
+            f"answers.</p><p>Questions? Just reply to this email or write to {esc(contact)}.</p>"
+            "<p>The VanakkamIQ team</p>")
+    return subject, text, body
+
+
+@router.post("/businesses/{business_id}/access", dependencies=[Depends(check_csrf)])
+async def set_portal_access(request: Request, business_id: int, admin: PlatformAdmin = Depends(current_platform_admin)):
+    """Give access (and email the owners that their dashboard is ready), email them again, or take access away."""
+    form = await request.form()
+    action = str(form.get("action") or "")
+    services = request.app.state.services
+    settings = services.settings
+    async with db_session(request) as db:
+        business = await db.get(Business, business_id)
+        if business is None:
+            return render(request, "platform/not_found.html", status_code=404, admin=admin)
+        if action == "remove":
+            business.portal_access_at = None
+            await db.commit()
+            return go(f"/platform/businesses/{business_id}?access=removed")
+        if action not in ("give", "resend"):
+            return go(f"/platform/businesses/{business_id}")
+        owners = list(await db.scalars(select(StaffUser).where(
+            StaffUser.business_id == business.id, StaffUser.role == "owner").order_by(StaffUser.id)))
+        if not owners:
+            return go(f"/platform/businesses/{business_id}?access=no-owner")
+        if business.portal_access_at is None:
+            business.portal_access_at = datetime.now(timezone.utc)
+            await db.commit()
+        url, sent = _owner_sign_in_url(settings), True
+        for owner in owners:
+            subject, text, body = welcome_email(business, owner.email, url, settings.demo_request_to)
+            try:
+                await services.otp.email.send(owner.email, subject, text, body,
+                                              reply_to=(settings.demo_request_to, "VanakkamIQ"))
+            except EmailError:
+                log.exception("Welcome email to business %s failed", business.id)
+                sent = False
+    return go(f"/platform/businesses/{business_id}?access={'sent' if sent else 'email-failed'}")
 
 
 @router.get("/businesses/{business_id}/calls")

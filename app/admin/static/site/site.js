@@ -30,13 +30,14 @@
   var audios = {};
   document.querySelectorAll("[data-audio]").forEach(function (a) { audios[a.getAttribute("data-audio")] = a; });
 
-  var calls = null, callId = "restaurant", t = 0, playing = false, shownCount = -1, activeIndex = -1;
+  var panel = document.querySelector("[data-call-default]");
+  var calls = null, callId = panel ? panel.getAttribute("data-call-default") : "restaurant", t = 0, playing = false, shownCount = -1, activeIndex = -1;
   var VISIBLE = 5;
 
   function fmt(s) { s = Math.floor(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 
   function render() {
-    if (!calls) return;
+    if (!calls || !calls[callId]) return;
     var call = calls[callId];
     var lines = call.lines;
     var shown = 0, active = -1;
@@ -108,13 +109,13 @@
 
   // Without sound the conversation still plays out, silently, in a loop.
   setInterval(function () {
-    if (!calls || playing) return;
+    if (!calls || !calls[callId] || playing) return;
     t += 0.25;
     if (t > calls[callId].duration + 3) { t = 0; shownCount = -1; }
     render();
   }, 250);
 
-  fetch("/static/site/calls.json")
+  if (bubbles) fetch("/static/site/calls.json")
     .then(function (r) { return r.json(); })
     .then(function (data) { calls = data; if (reduceMotion) t = 999; render(); })
     .catch(function () { /* the rest of the page works without it */ });
@@ -125,6 +126,11 @@
   function say(text, ok) { status.textContent = text; status.className = "form-status wide " + (ok ? "ok" : "err"); }
 
   if (location.search.indexOf("demo=sent") !== -1) say("Thanks! We'll be in touch soon to set up your demo.", true);
+
+  // "Book a demo" on a business-type page arrives as /?type=restaurant#demo: preselect it.
+  var typeMatch = /[?&]type=([a-z]+)/.exec(location.search);
+  var typeSelect = form && form.querySelector("select[name=business_type]");
+  if (typeMatch && typeSelect && typeSelect.querySelector('option[value="' + typeMatch[1] + '"]')) typeSelect.value = typeMatch[1];
 
   if (form) {
     form.addEventListener("submit", function (e) {

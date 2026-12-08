@@ -61,7 +61,7 @@ Peace lily | 28.00""",
 Can I return an item? | Yes, within 14 days with the receipt.""",
     ),
     BusinessType(
-        key="services", label="Service business", hint="Salon, clinic, repair shop, studio: answers questions and takes messages",
+        key="services", label="Service business", hint="Home services, repair shop, office, studio: answers questions and takes messages",
         kind="a service business", role="receptionist", catalog="Services", item="service", takes_orders=False,
         persona="Calm, warm and professional, like an experienced front-desk receptionist.",
         closed_note="the office is closed right now",
@@ -70,8 +70,8 @@ Can I return an item? | Yes, within 14 days with the receipt.""",
             "Requests to book, change or cancel an appointment: take a message for the team.",
             "Price quotes that aren't in the saved answers.",
         ),
-        faq_example="""What services do you offer? | Haircuts, coloring and styling for adults and kids.
-How much is a haircut? | Adult haircuts start at $35; kids under 12 are $20.""",
+        faq_example="""Which areas do you serve? | Bothell, Kirkland, Redmond and Woodinville.
+Is there a call-out fee? | Yes, $89, waived if you go ahead with the repair.""",
     ),
     BusinessType(
         key="other", label="Other business", hint="Answers questions and takes messages",

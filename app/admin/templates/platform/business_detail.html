@@ -27,8 +27,18 @@
 {% if created %}
 <div class="alert alert-success" role="status">
   <strong>{{ b.name }} is set up{% if created.item_count %} with {{ created.item_count }} item{{ '' if created.item_count == 1 else 's' }}{% endif %}.</strong>
-  <span>The owner signs in at <code>/app/login</code> with a code emailed to {{ created.owner_email }}.</span>
+  <span>The owner ({{ created.owner_email }}) can't sign in yet. When the setup is finished, use <strong>Give access</strong> under Dashboard logins: it lets them in and emails them.</span>
 </div>
+{% endif %}
+{% set access_note = request.query_params.get('access') %}
+{% if access_note == 'sent' %}
+<div class="alert alert-success" role="status"><strong>Dashboard access is on.</strong> <span>We emailed the owner{{ 's' if owners|selectattr('role', 'equalto', 'owner')|list|length > 1 }} how to sign in.</span></div>
+{% elif access_note == 'email-failed' %}
+<div class="alert alert-error" role="alert"><strong>Dashboard access is on, but the email didn't go out.</strong> <span>Tell the owner to sign in at <code>/app/login</code> with their email, or try Email again.</span></div>
+{% elif access_note == 'no-owner' %}
+<div class="alert alert-error" role="alert"><strong>No owner login yet.</strong> <span>Add the owner's email first; access wasn't changed.</span></div>
+{% elif access_note == 'removed' %}
+<div class="alert" role="status"><strong>Dashboard access removed.</strong> <span>This business's logins can't sign in until you give access again.</span></div>
 {% endif %}
 
 <div class="grid-2">
@@ -108,6 +118,17 @@
   <section class="card" aria-labelledby="logins-h">
     <h2 id="logins-h">Dashboard logins</h2>
     <p class="muted small">Sign-in is by emailed code at <code>/app/login</code>; there are no passwords to reset.</p>
+    <form method="post" action="/platform/businesses/{{ b.id }}/access" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if b.portal_access_at %}
+        <span class="chip chip-success"><span class="dot"></span>Access given {{ b.portal_access_at.strftime('%b %d, %Y') }}</span>
+        <button class="btn" type="submit" name="action" value="resend">Email the owner again</button>
+        <button class="btn" type="submit" name="action" value="remove">Remove access</button>
+      {% else %}
+        <span class="chip">No access yet: logins can't sign in</span>
+        <button class="btn btn-primary" type="submit" name="action" value="give">Give access and email the owner</button>
+      {% endif %}
+    </form>
     {% for o in owners %}
     <div class="row" style="justify-content:space-between">
       <span>

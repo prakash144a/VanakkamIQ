@@ -109,7 +109,7 @@ def test_add_restaurant_end_to_end(client):
     resp = client.post("/platform/businesses", data={**valid_form(), "csrf": csrf_from(form_page.text)})
     assert resp.status_code == 200
     assert "Chennai Spice House is set up with 1 item" in resp.text
-    assert "with a code emailed to owner@chennaispice.com" in resp.text
+    assert "The owner (owner@chennaispice.com) can't sign in yet" in resp.text
     assert "Ready for calls" in resp.text
 
     [business] = asyncio.run(_businesses(client.db_url))
@@ -281,3 +281,51 @@ def test_referrals_and_line_reports(client):
     assert page.status_code == 200 and "Referrals and credits" in page.text and "programme is off" in page.text
     line = client.get("/platform/line")
     assert "Last 30 days" in line.text and "WhatsApp" in line.text
+
+
+def test_owner_signs_in_only_after_access_is_given(client):
+    sign_in(client)
+    form_page = client.get("/platform/businesses/new")
+    client.post("/platform/businesses", data={**valid_form(), "csrf": csrf_from(form_page.text)})
+    [business] = asyncio.run(_businesses(client.db_url))
+    assert business.portal_access_at is None
+    outbox = client.app.state.services.otp.email.outbox
+    owner = "owner@chennaispice.com"
+    browser = TestClient(client.app)  # the owner's own browser (signing in starts a new session)
+
+    def ask_for_code() -> str:
+        token = csrf_from(browser.get("/app/login").text)
+        page = browser.post("/app/login", data={"csrf": token, "email": owner})
+        assert "If owner@chennaispice.com has a VanakkamIQ login" in page.text
+        return token
+
+    # Before access: the same screen as an unknown address, and no code is emailed.
+    before = len(outbox)
+    ask_for_code()
+    assert len(outbox) == before
+
+    detail = client.get(f"/platform/businesses/{business.id}")
+    assert "Give access and email the owner" in detail.text and "Owner dashboard access" in detail.text
+    resp = client.post(f"/platform/businesses/{business.id}/access",
+                       data={"csrf": csrf_from(detail.text), "action": "give"}, follow_redirects=False)
+    assert resp.status_code == 303 and resp.headers["location"].endswith("?access=sent")
+    to, subject, text, reply_to = outbox[-1]
+    assert to == owner and "Chennai Spice House is ready" in subject
+    assert "/app/login" in text and owner in text and reply_to[0] == "info@nativemindsai.com"
+    assert "Dashboard access is on" in client.get(resp.headers["location"]).text
+
+    # Now the owner gets a code and signs in.
+    token = ask_for_code()
+    code = last_code(client)
+    signed_in = browser.post("/app/login/verify", data={"csrf": token, "email": owner, "code": code},
+                            follow_redirects=False)
+    assert signed_in.status_code == 303 and signed_in.headers["location"] == "/app"
+    assert browser.get("/app/settings", follow_redirects=False).status_code == 200
+
+    # Taking access away ends the owner's session too.
+    detail = client.get(f"/platform/businesses/{business.id}")
+    client.post(f"/platform/businesses/{business.id}/access", data={"csrf": csrf_from(detail.text), "action": "remove"})
+    [business] = asyncio.run(_businesses(client.db_url))
+    assert business.portal_access_at is None
+    kicked = browser.get("/app/settings", follow_redirects=False)
+    assert kicked.status_code == 303 and kicked.headers["location"] == "/app/login"

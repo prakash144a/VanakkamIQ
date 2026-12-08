@@ -13,7 +13,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import lazyload
 
-from app.admin.auth import StaffSession, check_csrf, current_owner, current_staff, find_staff, log_in_staff
+from app.admin.auth import (
+    StaffSession, check_csrf, current_owner, current_staff, find_staff, find_staff_for_sign_in, log_in_staff,
+)
 from app.admin.common import as_utc, conversation_view, db_session, local, recent_calls, render
 from app.admin.login_flow import LoginScreen, check_code, screen, send_code
 from app.business_types import get_type
@@ -73,7 +75,7 @@ async def page(request: Request, staff: StaffSession, template: str, active: str
 
 # --- sign in (emailed one-time code) --------------------------------------------------------
 LOGIN = LoginScreen(audience="staff", action="/app/login", title="Your virtual front desk", home="/app",
-                    find=find_staff, start=log_in_staff)
+                    find=find_staff_for_sign_in, start=log_in_staff)
 
 
 @router.get("/login")

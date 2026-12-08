@@ -136,7 +136,7 @@ The colors and sizes are defined once as CSS custom properties in `app/admin/sta
 7. When the call ends (`end_call` → `/hangup`, or the caller hangs up and the WebSocket closes), mark the conversation finished, generate a summary (one text-LLM call over the transcript), and update the customer record.
 
 ## Build milestones
-Status as of 2026-12-06: **v31 is live on Azure** (image `vanakkamiq:v31`, migrations 0001–0014 applied), including the whole VanakkamIQ ordering platform (Phases 1–6), menu photos from the JSON file and the noisy-call settings. Azure Maps (`vanakkamiq-maps`, Gen2, westus2) was added on 2026-12-06 so discovery works. Tests pass inside the Azure image build (PyPI is blocked on the dev network, so tests only run there). Everything is committed and pushed.
+Status as of 2026-12-07: **v34 is live on Azure** (image `vanakkamiq:v34`, revision `vanakkamiq--0000019`, migrations 0001–0015 applied): v31 plus the owner-access gate, the pricing page, the six business-type pages, the new example calls and the common number +1 425 592 3199 in the settings. v31 included the whole VanakkamIQ ordering platform (Phases 1–6), menu photos from the JSON file and the noisy-call settings. Azure Maps (`vanakkamiq-maps`, Gen2, westus2) was added on 2026-12-06 so discovery works. Tests pass inside the Azure image build (PyPI is blocked on the dev network, so tests only run there). Everything is committed and pushed.
 
 (Session 1 status, 2026-11-10: v12 live, revision `vanakkamiq--0000009`, commit `4598a99`.)
 
@@ -170,20 +170,86 @@ All on managed certificates; DNS in the `nativemindsai.com` zone (`rg-nativemind
 - 2026-11-10: v12 deployed; website, sign-in redirects, example-call audio and health check respond on every address.
 
 ## Next up (as of 2026-12-06)
-LLC registered and EIN received (2026-12-06), which unblocks Phase 0.
+**NativeMinds AI Solutions LLC** is registered and has its EIN (2026-12-06), which unblocks Phase 0. Use this exact name in every verification (Meta, Telnyx, Stripe) and on the websites.
 1. **Website pages for verification:** privacy policy, SMS terms, business terms, linked from the site footer
    (toll-free and Meta reviewers check these first). Draft in the app, then review with a lawyer.
-2. **Toll-free number for the common line** (`docs/telnyx-sms.md`, `docs/vanakkamiq-platform-setup.md`): buy it in
-   Telnyx, voice on the Voice API app, messaging profile with inbound webhook `/sms/webhook`, toll-free verification
-   with the LLC's exact name and EIN (two-way ordering by text plus order notifications). Then set `platformNumbers`
-   and `smsFrom` and deploy.
-3. **Meta:** Business verification with the LLC, WhatsApp Business Account, register the toll-free number with display
+2. **Common VanakkamIQ number: +1 425 592 3199** (local, bought 2026-12-07, voice on the **VanakkamIQ router** Voice API
+   app; the restaurant keeps +1 425 285 8014). Set as `platformNumbers` and `whatsappNumber` in the secrets file;
+   live after the next deploy. Texts on it: a local number needs **10DLC** (brand + campaign with the LLC's name and
+   EIN, two-way ordering by text plus order notifications), not toll-free verification; then a messaging profile
+   with inbound webhook `/sms/webhook` and `smsFrom`.
+   ⏸ **Texting on hold (2026-12-07).** When resumed, first: privacy policy + SMS terms pages; order texts start with
+   "VanakkamIQ:" (the campaign's brand); HELP reply adds a contact (info@nativemindsai.com) and "Msg & data rates may
+   apply". Then the messaging profile, brand (Private for-profit, exact LLC name and EIN-letter address, DBA
+   VanakkamIQ; a new EIN may show Unverified for a few weeks, then Resubmit), campaign (Mixed: Customer Care +
+   Delivery Notification; opt-in by voice "We'll text you a link" and by texting first), assign the number, set
+   `smsFrom` and deploy.
+2b. **VanakkamIQ.com: landing page and admin-led onboarding** (planned 2026-12-07; domain not bought yet, looked
+    free). See *VanakkamIQ.com and onboarding* below.
+3. **Meta:** Business verification with the LLC, WhatsApp Business Account, register +1 425 592 3199 with display
    name VanakkamIQ, permanent system-user token, webhook `/whatsapp/webhook`, utility template `order_update`.
 4. **List restaurants:** tick **Listed on VanakkamIQ** and re-save each restaurant in the platform admin so its
    coordinates are filled from the address (Azure Maps is on).
 5. **Still to decide** before paying in the chat: seller of record, refund policy, Stripe account (can now be opened
    in the LLC's name), Washington marketplace sales-tax advice, add-on pricing.
 6. Dev environment: deferred (2026-12-06), see *Scaling plan*; build it before onboarding several businesses.
+
+## VanakkamIQ.com and onboarding (decided 2026-12-07)
+No real customers yet: the product is still being built before the first business. Nothing to keep working on the
+old addresses.
+
+**Decisions**
+- **Landing page is for businesses only** (no customer ordering section yet).
+- **No self sign-up.** Business owners won't have the patience for it. **Book a demo** stays the call to action, and a
+  platform admin configures the whole business in the platform admin.
+- **Owners get in only when the admin says so.** A business added by the admin has no owner-portal access: its
+  logins get no sign-in code (the screen looks the same as for an unknown address). When the setup is finished the
+  admin presses **Give access and email the owner** on the business page; the owner gets a "your dashboard is ready"
+  email with the sign-in link. The admin can email again or remove access (which also signs them out).
+  ✅ **Live in v34 (migration 0015):** `businesses.portal_access_at`; existing businesses keep access.
+- **Phone line:** every business starts on the common VanakkamIQ number; a dedicated line is the add-on, bought and
+  connected in Telnyx by a platform admin (no automatic number buying).
+- **Pricing (decided 2026-12-07):** one plan, **$9.99 a month**, plan fee waived for the **first month**. Included
+  every month: **120 call minutes** and **20 orders**. Then pay as you go: **$0.20 a minute** (billed by the second)
+  and **$0.50 an order**. **Monthly cap $349** (fair use up to 3,000 minutes; above that we agree a plan, calls never
+  stop). Never billed: calls under 20 s, hang-ups, wrong numbers, spam, cancelled orders. No contract. All numbers
+  live in `app/pricing.py`. Our cost estimate: about 11¢ per call minute (AI + phone), so a fully used allowance
+  costs us about $13 against the $9.99 fee; usage beyond it carries the margin.
+  🟡 **Pricing page written** (`/pricing`: plan card, "never on your bill", calculator, "how your bill grows" table,
+  "how pricing works" with the cap explained; linked from the site menu and footer). ✅ Live in v34.
+  Still to build for billing: counting billable minutes and orders per business per month (excluding short calls,
+  spam, cancelled orders), a usage view in the owner dashboard, Stripe (card, monthly invoice with the cap line).
+
+- **A page per kind of business (decided 2026-12-07):** six pages at `/for/<slug>`, listed on the home page
+  ("Made for your kind of business") and in the menu: Restaurants & food, Shops & grocery, Home services, Auto
+  repair & car care, Offices & professional services, Venues & places of worship. **Salons and personal services
+  are not a target** (dropped from the site, the examples and the "Service business" hint). Health businesses wait
+  for HIPAA agreements. Each page: its own example call, what it handles, pictures of the real owner dashboard with
+  a made-up business (`scripts/site_screens.py` renders the dashboard templates and screenshots them), when it
+  brings in the team, a typical monthly price, links to the other pages, Book a demo with the type preselected.
+  Content lives in `app/industries.py`. ✅ **Live in v34.**
+- **Example calls (decided 2026-12-07):** no real people to record, so every voice is generated by OpenAI's
+  conversational audio model (`gpt-audio`), which sounds like a person on the phone: VanakkamIQ in the product's
+  voice (`marin`), each caller with their own voice and character. Each line is checked word for word against its
+  transcript. `scripts/sample_calls.py` builds the six calls and the caption timings; a real recording can still
+  replace any caller line (`docs/sample-call-recordings.md`). Home page tabs: Restaurant, Plumber, Office (the
+  salon call is gone). ✅ **Live in v34.** Later: compress the audio (WAV now, about 2 MB a call; MP3
+  needs ffmpeg).
+
+**Phases**
+1. **Landing page update** (existing Gold-theme site, still "Book a demo"): "How it works" as book a demo → we set
+   you up → go live, a pricing and free-trial section, FAQ, privacy policy and terms pages, footer with the LLC
+   name. Preview before deploy.
+2. **Domain switch** (once bought): DNS in an Azure DNS zone; `vanakkamiq.com` + `www` (website),
+   `app.vanakkamiq.com` (owner portal), `admin.vanakkamiq.com` (platform admin), managed certificates in Bicep; the
+   old `*.vanakkamiq.nativemindsai.com` addresses can simply redirect (no customers depend on them); sign-in emails
+   from `@vanakkamiq.com` (ACS custom domain: DNS records). Meta, 10DLC and Stripe then use vanakkamiq.com.
+3. **Billing** (needs a Stripe account for the LLC): billable usage counting (see Pricing), Stripe Checkout to add a
+   card, monthly invoice (plan + extra minutes + extra orders − cap saving), customer portal, webhooks, a Billing page
+   in the owner portal and status in the platform admin.
+
+**Still to decide:** dedicated phone line add-on price; whether a card is needed before the first month; what
+happens when a bill isn't paid.
 
 ## Next up (start of session 2; kept for the record)
 1. **Test what v12 shipped** (needs a person on the phone / in a browser):
@@ -341,6 +407,14 @@ Architecture, Customer profile and privacy wall, Order source indicator, Phased 
 - 🟡 **Menu photos from the JSON file** (live in v31, built v29-v30; migration 0014; decided 2026-11-18): items may carry `photo` (an https link to a freely licensed image, with `photo_credit`) or `photo_prompt` (an AI image, OpenAI `gpt-image-2`). After the upload is confirmed they are fetched or generated in the background, resized like any upload, and credited on the public `/photo-credits` page.
 - 🟡 **Noisy calls** (live in v31; decided 2026-11-19): caller noise reduction (`REALTIME_NOISE_REDUCTION`, near_field by default), tunable turn detection (`REALTIME_TURN_DETECTION` semantic or server with `REALTIME_VAD_THRESHOLD`), and a "Noisy lines" rule in both agents' instructions (ignore background voices, ask once to repeat, never change an order on something not clearly heard). If calls still cut off: redeploy with `realtimeTurnDetection=server realtimeVadThreshold=0.7`.
 - ⏸ **Database firewall** (lowest priority): keep the existing PostgreSQL firewall rules for now, including the allow-everything rule. Later: add the app's outbound IPs as a rule and remove `AllowAll_*`.
+
+## Nice to have (optional, not scheduled)
+- **Restaurant map location, clearer on the platform admin** (noted 2026-12-06): today the Latitude and Longitude
+  boxes sit right under **Listed on VanakkamIQ** and look required, though they're optional (left empty, they're filled
+  from the address by Azure Maps on save). Idea: hide them behind "Set the map location by hand", and show
+  "Map location: <address as Azure Maps understood it>" with a link to check the pin on the restaurant's page.
+  Until then the onboarding team leaves them empty; only for a wrong pin (new building, mall, food truck) they copy
+  the coordinates from Google Maps (right-click the pin on a computer, or press and hold on a phone).
 
 ## Verification
 - **Unit tests (pytest)**: menu and order services (pricing, modifiers, unavailable items), tool handlers, session config builder, and webhook signature verification.

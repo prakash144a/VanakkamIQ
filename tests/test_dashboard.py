@@ -42,6 +42,8 @@ async def _prepare(url: str) -> dict:
             owner_email=DENTIST, faq_text="Do you take walk-ins? | Yes, until 4 PM.",
         ))
         dentist = (await create_business(db, data)).business
+        # Admin onboarding starts without owner-portal access; these tests sign in, so give it.
+        shop.portal_access_at = dentist.portal_access_at = datetime.now(timezone.utc)
 
         customer = Customer(business_id=shop.id, phone=CUSTOMER_PHONE, name="Priya", order_count=1)
         db.add(customer)

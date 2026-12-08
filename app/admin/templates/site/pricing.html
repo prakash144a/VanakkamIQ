@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pricing · VanakkamIQ</title>
+  <meta name="description" content="VanakkamIQ pricing: {{ money(p.plan_cents) }} a month with {{ p.included_minutes }} call minutes and {{ p.included_orders }} orders included, your first month's plan free, then pay only for what you use, never more than {{ money(p.cap_cents) }} a month.">
+  <meta property="og:title" content="VanakkamIQ pricing: pay for what it answers">
+  <meta property="og:description" content="{{ money(p.plan_cents) }} a month, first month free, never more than {{ money(p.cap_cents) }} a month.">
+  <link rel="icon" href="/static/brand/vanakkamiq-favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/brand/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <meta name="theme-color" content="#FAF7F0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/static/site/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<section class="hero hero-short" aria-labelledby="pricing-h">
+  <div class="blob blob-a" aria-hidden="true"></div>
+  <div class="blob blob-b" aria-hidden="true"></div>
+  {% include "site/_top.html" %}
+
+  <div class="price-head" id="main">
+    <span class="chip">Pricing</span>
+    <h1 id="pricing-h" class="price-title">Pay for what VanakkamIQ answers.</h1>
+    <p class="lead">One simple plan. Your first month's plan fee is on us, a good amount of calling is included every month, and after that you pay as you go, never more than {{ money(p.cap_cents) }} in a month.</p>
+  </div>
+
+  <div class="price-grid">
+    <section class="price-plan" aria-labelledby="plan-h">
+      <div class="plan-top">
+        <h2 id="plan-h">VanakkamIQ</h2>
+        <span class="plan-badge">First month free</span>
+      </div>
+      <p class="plan-price"><span class="amount">{{ money(p.plan_cents) }}</span><span class="per">/ month</span></p>
+      <p class="plan-sub">The {{ money(p.plan_cents) }} plan fee is waived for your first month.</p>
+      <ul class="plan-list">
+        <li><strong>{{ p.included_minutes }} call minutes</strong> included every month (about {{ (p.included_minutes / p.typical_call_minutes)|round|int }} calls)</li>
+        <li><strong>{{ p.included_orders }} orders</strong> included every month, if you take orders</li>
+        <li>Then <strong>{{ money(p.minute_cents) }} a minute</strong>, billed by the second</li>
+        <li>And <strong>{{ money(p.order_cents) }} an order</strong></li>
+        <li><strong>Never more than {{ money(p.cap_cents) }}</strong> in a month, however busy you get</li>
+      </ul>
+      <a class="btn btn-gold" href="/#demo">Book a demo</a>
+    </section>
+
+    <section class="card price-free" aria-labelledby="free-h">
+      <h2 id="free-h">Never on your bill</h2>
+      <ul class="tick-list">
+        <li>Calls shorter than {{ p.free_call_seconds }} seconds, hang-ups and wrong numbers</li>
+        <li>Spam and robocalls</li>
+        <li>Orders you cancel</li>
+        <li>Setup: we load your menu, hours and answers for you</li>
+        <li>Your dashboard, call transcripts and summaries, for your whole team</li>
+        <li>Contracts: none. Stop any time</li>
+      </ul>
+    </section>
+  </div>
+</section>
+
+<main class="price-main">
+  <section class="calc" aria-labelledby="calc-h" data-calc data-pricing='{{ pricing_json|tojson }}'>
+    <div class="calc-copy">
+      <h2 id="calc-h">What would you pay?</h2>
+      <p>Move the sliders to match a typical month for your business.</p>
+    </div>
+    <div class="calc-body">
+      <div class="calc-inputs">
+        <label for="calc-calls"><span>Calls a month <output data-out="calls">200</output></span>
+          <input id="calc-calls" type="range" min="0" max="1500" step="10" value="200" data-in="calls"></label>
+        <label for="calc-length"><span>Average call length <output data-out="length">2.5 min</output></span>
+          <input id="calc-length" type="range" min="1" max="6" step="0.5" value="{{ p.typical_call_minutes }}" data-in="length"></label>
+        <label for="calc-orders"><span>Orders taken by phone <output data-out="orders">60</output></span>
+          <input id="calc-orders" type="range" min="0" max="600" step="5" value="60" data-in="orders"></label>
+      </div>
+      <dl class="calc-bill" aria-live="polite">
+        <div><dt>Plan</dt><dd data-bill="plan">{{ money(p.plan_cents) }}</dd></div>
+        <div><dt data-bill="minutes-label">Extra minutes</dt><dd data-bill="minutes">$0</dd></div>
+        <div><dt data-bill="orders-label">Extra orders</dt><dd data-bill="orders">$0</dd></div>
+        <div class="calc-cap" data-bill="cap-row" hidden><dt>Monthly cap applied</dt><dd data-bill="cap">$0</dd></div>
+        <div class="calc-total"><dt>You pay a month</dt><dd data-bill="total">{{ money(p.plan_cents) }}</dd></div>
+      </dl>
+    </div>
+    <p class="calc-note">Your first month: the {{ money(p.plan_cents) }} plan fee is waived. Without JavaScript, see the table below.</p>
+  </section>
+
+  <section class="grow" aria-labelledby="grow-h">
+    <h2 id="grow-h">How your bill grows with your business</h2>
+    <p class="grow-intro">Each row is a month. Calls are estimated at about {{ p.typical_call_minutes }} minutes each.</p>
+    <div class="table-wrap">
+      <table class="grow-table">
+        <thead>
+          <tr>
+            <th scope="col">Call minutes</th>
+            <th scope="col" class="hide-sm">About</th>
+            <th scope="col">Orders</th>
+            <th scope="col" class="hide-sm">Plan</th>
+            <th scope="col" class="hide-sm">Extra minutes</th>
+            <th scope="col" class="hide-sm">Extra orders</th>
+            <th scope="col">You pay</th>
+            <th scope="col">Without orders</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr{% if r.bill.capped %} class="is-capped"{% endif %}>
+            <th scope="row">{{ '{:,}'.format(r.minutes) }}</th>
+            <td class="hide-sm">{{ '{:,}'.format(r.calls) }} calls</td>
+            <td>{{ r.orders }}</td>
+            <td class="hide-sm">{{ money(r.bill.plan_cents) }}</td>
+            <td class="hide-sm">{% if r.bill.minutes_cents %}{{ '{:,}'.format(r.bill.extra_minutes|int) }} × {{ money(p.minute_cents) }} = {{ money(r.bill.minutes_cents) }}{% else %}<span class="muted">included</span>{% endif %}</td>
+            <td class="hide-sm">{% if r.bill.orders_cents %}{{ r.bill.extra_orders }} × {{ money(p.order_cents) }} = {{ money(r.bill.orders_cents) }}{% else %}<span class="muted">included</span>{% endif %}</td>
+            <td class="pay">{% if r.bill.capped %}<s>{{ money(r.bill.usage_cents) }}</s> {% endif %}<strong>{{ money(r.bill.total_cents) }}</strong>{% if r.bill.capped %} <span class="cap-tag">cap</span>{% endif %}</td>
+            <td>{{ money(r.no_orders.total_cents) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small-note">"Without orders" is for businesses that only answer questions and take messages, such as offices and home services.</p>
+  </section>
+
+  <section class="explain" aria-labelledby="explain-h">
+    <h2 id="explain-h">How pricing works</h2>
+    <div class="explain-grid">
+      <div class="explain-item">
+        <h3>Your first month</h3>
+        <p>The {{ money(p.plan_cents) }} plan fee is waived. Your {{ p.included_minutes }} minutes and {{ p.included_orders }} orders are included as in every month, so if your calls stay within them, your first month costs nothing.</p>
+      </div>
+      <div class="explain-item">
+        <h3>Every month after</h3>
+        <p>{{ money(p.plan_cents) }} covers your AI assistant, your dashboard, {{ p.included_minutes }} call minutes and {{ p.included_orders }} orders. Quiet month? That's all you pay.</p>
+      </div>
+      <div class="explain-item">
+        <h3>Pay as you go</h3>
+        <p>Beyond what's included, each call minute is {{ money(p.minute_cents) }}, counted to the second, so a 1 minute 30 second call is 30 cents. Each order is {{ money(p.order_cents) }}. Calls under {{ p.free_call_seconds }} seconds, spam and cancelled orders are never counted.</p>
+      </div>
+      <div class="explain-item">
+        <h3>The monthly cap</h3>
+        <p>However busy you get, you never pay more than <strong>{{ money(p.cap_cents) }}</strong> in a month. Once your usage reaches it, every further call and order that month is free. For example, {{ '{:,}'.format(cap_example.minutes|int) }} minutes and {{ cap_example.orders }} orders add up to {{ money(cap_example.usage_cents) }}; you pay {{ money(cap_example.total_cents) }} and save {{ money(cap_example.cap_saving_cents) }}.</p>
+      </div>
+      <div class="explain-item">
+        <h3>Very busy businesses</h3>
+        <p>The cap covers up to {{ '{:,}'.format(p.fair_use_minutes) }} call minutes a month. If you regularly go beyond that, we'll talk with you about a plan that fits. We never stop answering your calls.</p>
+      </div>
+      <div class="explain-item">
+        <h3>Your bill</h3>
+        <p>Your bill shows every part: the plan, extra minutes, extra orders and any cap saving, so you always see what you paid for.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo demo-short" aria-labelledby="cta-h">
+    <div class="demo-copy">
+      <h2 id="cta-h">Hear it answer for your business</h2>
+      <p>We set everything up with your hours and menu, you call it yourself, and your first month's plan fee is on us.</p>
+    </div>
+    <div class="cta-actions"><a class="btn btn-gold" href="/#demo">Book a demo</a></div>
+  </section>
+</main>
+
+{% include "site/_foot.html" %}
+
+<script src="/static/site/pricing.js" defer></script>
+</body>
+</html>

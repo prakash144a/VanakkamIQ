@@ -53,10 +53,11 @@ def test_home_page_and_its_files(client):
                  'name="website"', "/static/site/site.css"):
         assert text in page.text, text
     for path in ("/static/site/site.css", "/static/site/site.js", "/static/site/calls.json",
-                 "/static/site/call-restaurant.wav", "/static/site/call-salon.wav"):
+                 "/static/site/calls/restaurant.wav", "/static/site/calls/plumber.wav", "/static/site/calls/office.wav"):
         assert client.get(path).status_code == 200, path
     calls = client.get("/static/site/calls.json").json()
     assert "Dhivya" in calls["restaurant"]["lines"][0][2] and "Priya" not in str(calls)
+    assert "salon" not in page.text.lower() and 'href="/for/restaurants"' in page.text
 
 
 def test_demo_request_is_saved_and_emailed_with_reply_to_the_visitor(client):
@@ -127,3 +128,65 @@ def test_site_host_serves_the_website(tmp_path):
     assert redirect_for(s, "x.com", "POST", "/demo") is None
     assert redirect_for(s, "x.com", "GET", "/o/AbCdEfGhIjKl") is None  # order pages live on the website
     assert redirect_for(s, "owner.x.com", "GET", "/") == "/app"
+
+
+def test_pricing_page_and_bills():
+    from app.pricing import PRICING, money, monthly_bill
+
+    # Within what's included: the plan fee only (and nothing at all in the first month).
+    assert monthly_bill(100, 15).total_cents == 999
+    assert monthly_bill(100, 15, first_month=True).total_cents == 0
+    # Pay as you go: 380 extra minutes at 20 cents and 70 extra orders at 50 cents.
+    bill = monthly_bill(500, 90)
+    assert (bill.minutes_cents, bill.orders_cents, bill.total_cents) == (7600, 3500, 12099)
+    # Billed by the second: 120 minutes and 90 seconds is 30 cents of extra minutes.
+    assert monthly_bill(121.5).minutes_cents == 30
+    # The cap: never more than $349, and the saving is shown.
+    busy = monthly_bill(1500, 280)
+    assert busy.usage_cents == 41599 and busy.total_cents == PRICING.cap_cents and busy.cap_saving_cents == 6699
+    assert (money(999), money(34900), money(20)) == ("$9.99", "$349", "$0.20")
+
+
+def test_pricing_page(client):
+    page = client.get("/pricing")
+    assert page.status_code == 200
+    for text in ("$9.99", "First month free", "120 call minutes", "20 orders", "$0.20 a minute", "$0.50 an order",
+                 "Never more than $349", "How your bill grows", "How pricing works", "The monthly cap",
+                 "you pay $349 and save $66.99", "data-pricing=", "/static/site/pricing.js", 'aria-current="page"'):
+        assert text in page.text, text
+    assert client.get("/static/site/pricing.js").status_code == 200
+    assert 'href="/pricing"' in client.get("/").text
+
+
+def test_example_calls_are_complete():
+    """Every call has its audio, and captions in order within its length (built by scripts/sample_calls.py)."""
+    import json
+    from pathlib import Path
+
+    static = Path(site_routes.__file__).parent / "admin/static"
+    calls = json.loads((static / "site/calls.json").read_text(encoding="utf-8"))
+    for call_id, call in calls.items():
+        assert call["src"] == f"/static/site/calls/{call_id}.wav" and (static / f"site/calls/{call_id}.wav").exists()
+        starts = [line[1] for line in call["lines"]]
+        assert starts[0] == 0 and starts == sorted(starts) and starts[-1] < call["duration"], call_id
+        assert {line[0] for line in call["lines"]} == {"ai", "caller"}, call_id
+
+
+def test_business_type_pages(client):
+    from app.industries import INDUSTRIES
+
+    calls = client.get("/static/site/calls.json").json()
+    assert len(INDUSTRIES) == 6 and len({i.slug for i in INDUSTRIES}) == 6
+    for i in INDUSTRIES:
+        page = client.get(f"/for/{i.slug}")
+        assert page.status_code == 200, i.slug
+        assert i.title.replace('"', "&#34;") in page.text and f'data-call-default="{i.call}"' in page.text
+        assert f'href="/?type={i.demo_type}#demo"' in page.text and i.demo_type in site_routes.BUSINESS_TYPES
+        assert i.call in calls and client.get(f"/static/site/calls/{i.call}.wav").status_code == 200
+        for s in i.screens:
+            src = f"/static/site/screens/{i.slug}-{s.key}.webp"
+            assert src in page.text and client.get(src).status_code == 200, src
+        for other in INDUSTRIES:  # links to the others, not to itself
+            assert (f'href="/for/{other.slug}"' in page.text) == (other.slug != i.slug)
+        assert "salon" not in page.text.lower()
+    assert client.get("/for/salons").status_code == 404

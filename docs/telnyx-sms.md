@@ -17,7 +17,7 @@ the number is verified once.
 
 ## 0. Before you start (status: waiting, Nov 2026)
 
-- [ ] **Register NativeMinds AI Labs as an LLC** and get its **EIN**. Toll-free verification asks for the
+- [x] **Register NativeMinds AI Solutions LLC** and get its **EIN** (done 2026-12-06). Toll-free verification asks for the
       legal business name, address and, increasingly, the business registration number (EIN). Submit
       verification only once these exist, using exactly the registered name.
 - [ ] **Website pages reviewers look for** (to build): a **privacy policy** and **SMS terms** ("you'll only
@@ -49,7 +49,7 @@ Leave its voice settings empty: this number only sends texts.
 
 | Field | Answer |
 |---|---|
-| Business name / website | NativeMinds AI Labs LLC (VanakkamIQ), https://vanakkamiq.nativemindsai.com (use the exact registered name) |
+| Business name / website | NativeMinds AI Solutions LLC (VanakkamIQ), https://vanakkamiq.nativemindsai.com (use the exact registered name) |
 | Business registration number | the EIN |
 | Use case category | Customer care / order (transactional) notifications |
 | Use case description | Transactional order updates sent on behalf of small businesses (restaurants, shops) that use VanakkamIQ to answer their phones: order confirmed with a tracking link, order ready, order cancelled. No marketing. |

@@ -12,3 +12,7 @@ build/
 
 # local menu photos (dev only; Azure uses blob storage)
 media-local/
+
+# example-call recordings and speech cache (scripts/sample_calls.py)
+recordings/
+.cache/

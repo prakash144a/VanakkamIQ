@@ -136,7 +136,7 @@ The colors and sizes are defined once as CSS custom properties in `app/admin/sta
 7. When the call ends (`end_call` → `/hangup`, or the caller hangs up and the WebSocket closes), mark the conversation finished, generate a summary (one text-LLM call over the transcript), and update the customer record.
 
 ## Build milestones
-Status as of 2026-12-07: **v34 is live on Azure** (image `vanakkamiq:v34`, revision `vanakkamiq--0000019`, migrations 0001–0015 applied): v31 plus the owner-access gate, the pricing page, the six business-type pages, the new example calls and the common number +1 425 592 3199 in the settings. v31 included the whole VanakkamIQ ordering platform (Phases 1–6), menu photos from the JSON file and the noisy-call settings. Azure Maps (`vanakkamiq-maps`, Gen2, westus2) was added on 2026-12-06 so discovery works. Tests pass inside the Azure image build (PyPI is blocked on the dev network, so tests only run there). Everything is committed and pushed.
+Status as of 2026-12-08: **v35 is live on Azure** (image `vanakkamiq:v35`, revision `vanakkamiq--0000020`, migrations 0001–0015 applied): v31 plus the owner-access gate, the pricing page, the kinds-of-business tabs, the voice-only example-call player and the common number +1 425 592 3199 in the settings. **v38 is built and tested, not deployed:** pricing changes (first month shown as Free, $499 pay-as-you-go limit with custom pricing beyond it, calculator starting at what is included) and the custom-price request form (migration 0016). v31 included the whole VanakkamIQ ordering platform (Phases 1–6), menu photos from the JSON file and the noisy-call settings. Azure Maps (`vanakkamiq-maps`, Gen2, westus2) was added on 2026-12-06 so discovery works. Tests pass inside the Azure image build (PyPI is blocked on the dev network, so tests only run there). Everything is committed and pushed.
 
 (Session 1 status, 2026-11-10: v12 live, revision `vanakkamiq--0000009`, commit `4598a99`.)
 
@@ -211,23 +211,35 @@ old addresses.
   connected in Telnyx by a platform admin (no automatic number buying).
 - **Pricing (decided 2026-12-07):** one plan, **$9.99 a month**, plan fee waived for the **first month**. Included
   every month: **120 call minutes** and **20 orders**. Then pay as you go: **$0.20 a minute** (billed by the second)
-  and **$0.50 an order**. **Monthly cap $349** (fair use up to 3,000 minutes; above that we agree a plan, calls never
-  stop). Never billed: calls under 20 s, hang-ups, wrong numbers, spam, cancelled orders. No contract. All numbers
+  and **$0.50 an order**. **No cap; a $499 limit (changed 2026-12-08, was a $349 cap):** everything beyond the allowance
+  is pay as you go for months up to **$499**; beyond that the website shows no price, only "reach out for custom
+  pricing" (no struck-through capped bill). Busy businesses **ask for a custom price** (form on the
+  pricing page, saved with the demo requests as kind "pricing" with about how many calls a month, migration 0016;
+  the page suggests it from a $300 month). Calls never stop. Never billed: calls under 20 s, hang-ups, wrong numbers, spam, cancelled orders. No contract. All numbers
   live in `app/pricing.py`. Our cost estimate: about 11¢ per call minute (AI + phone), so a fully used allowance
   costs us about $13 against the $9.99 fee; usage beyond it carries the margin.
   🟡 **Pricing page written** (`/pricing`: plan card, "never on your bill", calculator, "how your bill grows" table,
-  "how pricing works" with the cap explained; linked from the site menu and footer). ✅ Live in v34.
+  "how pricing works"; linked from the site menu and footer). ✅ Live in v34. v38 (built, not deployed): plan card shows
+  ~~$9.99~~ **Free** "your first month", the $499 limit (beyond it the calculator's total reads "Custom" with "reach
+  out for custom pricing", and the table shows "Custom pricing"), the calculator starts at what's included (48 calls,
+  20 orders: $9.99), custom-price request form. Billing must decide what happens if a business passes $499 before a
+  custom price is agreed.
   Still to build for billing: counting billable minutes and orders per business per month (excluding short calls,
-  spam, cancelled orders), a usage view in the owner dashboard, Stripe (card, monthly invoice with the cap line).
+  spam, cancelled orders), a usage view in the owner dashboard, Stripe (card, monthly invoice), custom prices per business.
 
-- **A page per kind of business (decided 2026-12-07):** six pages at `/for/<slug>`, listed on the home page
-  ("Made for your kind of business") and in the menu: Restaurants & food, Shops & grocery, Home services, Auto
-  repair & car care, Offices & professional services, Venues & places of worship. **Salons and personal services
-  are not a target** (dropped from the site, the examples and the "Service business" hint). Health businesses wait
-  for HIPAA agreements. Each page: its own example call, what it handles, pictures of the real owner dashboard with
-  a made-up business (`scripts/site_screens.py` renders the dashboard templates and screenshots them), when it
-  brings in the team, a typical monthly price, links to the other pages, Book a demo with the type preselected.
-  Content lives in `app/industries.py`. ✅ **Live in v34.**
+- **Kinds of business (decided 2026-12-07, changed the same day):** six kinds, as **tabs on the home page**
+  ("Made for your kind of business"), not separate pages: Restaurants & food, Shops & grocery, Home services,
+  Auto repair & car care, Offices & professional services, Venues & places of worship. **Salons and personal
+  services are not a target** (dropped from the site, the examples and the "Service business" hint). Health
+  businesses wait for HIPAA agreements. Each tab: headline, a button to hear its call, a picture of the real owner
+  dashboard with a made-up business (`scripts/site_screens.py`), what it handles, when it brings in the team, a
+  typical monthly price and Book a demo with the type preselected. Content in `app/industries.py`; `/for/<slug>`
+  opens the tab. ✅ **Live in v35.**
+- **Example-call player (2026-12-07):** voice only, no transcript. Tabs for the six calls (in step with the
+  section's tabs), who is speaking (VanakkamIQ or the caller, with the caller's mood), "listen for" moments that
+  tick off as the call plays (e.g. "Hears the stress and reassures him"), a sound-level visual and a seek bar.
+  Static files now carry a content hash (`asset()` in `app/admin/common.py`), so browsers can't keep an old
+  site.css/site.js after a deploy (that is why the pages looked unstyled and played the wrong call after v34).
 - **Example calls (decided 2026-12-07):** no real people to record, so every voice is generated by OpenAI's
   conversational audio model (`gpt-audio`), which sounds like a person on the phone: VanakkamIQ in the product's
   voice (`marin`), each caller with their own voice and character. Each line is checked word for word against its
@@ -245,7 +257,7 @@ old addresses.
    old `*.vanakkamiq.nativemindsai.com` addresses can simply redirect (no customers depend on them); sign-in emails
    from `@vanakkamiq.com` (ACS custom domain: DNS records). Meta, 10DLC and Stripe then use vanakkamiq.com.
 3. **Billing** (needs a Stripe account for the LLC): billable usage counting (see Pricing), Stripe Checkout to add a
-   card, monthly invoice (plan + extra minutes + extra orders − cap saving), customer portal, webhooks, a Billing page
+   card, monthly invoice (plan + extra minutes + extra orders), customer portal, webhooks, a Billing page
    in the owner portal and status in the platform admin.
 
 **Still to decide:** dedicated phone line add-on price; whether a card is needed before the first month; what

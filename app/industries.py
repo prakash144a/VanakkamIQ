@@ -1,7 +1,8 @@
-"""The website's pages for each kind of business (/for/<slug>), decided 2026-12-07.
+"""The kinds of business on the website (decided 2026-12-07): tabs on the home page, in step with the example-call
+player; /for/<slug> opens the tab.
 
-Each page has its own example call (static/site/calls.json, built by scripts/sample_calls.py) and pictures of
-the owner dashboard (static/site/screens/, made by scripts/site_screens.py from the real dashboard templates
+Each has its own example call (static/site/calls.json, built by scripts/sample_calls.py) and pictures of
+the owner dashboard (the first one is shown) (static/site/screens/, made by scripts/site_screens.py from the real dashboard templates
 with made-up businesses and customers). Everything said here must be something VanakkamIQ does today.
 """
 

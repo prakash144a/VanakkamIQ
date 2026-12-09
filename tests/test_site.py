@@ -57,7 +57,9 @@ def test_home_page_and_its_files(client):
         assert client.get(path).status_code == 200, path
     calls = client.get("/static/site/calls.json").json()
     assert "Dhivya" in calls["restaurant"]["lines"][0][2] and "Priya" not in str(calls)
-    assert "salon" not in page.text.lower() and 'href="/for/restaurants"' in page.text
+    assert "salon" not in page.text.lower()
+    # Static files carry their content hash, so browsers never keep an old copy after a deploy.
+    assert '/static/site/site.css?v=' in page.text and '/static/site/site.js?v=' in page.text
 
 
 def test_demo_request_is_saved_and_emailed_with_reply_to_the_visitor(client):
@@ -138,24 +140,50 @@ def test_pricing_page_and_bills():
     assert monthly_bill(100, 15, first_month=True).total_cents == 0
     # Pay as you go: 380 extra minutes at 20 cents and 70 extra orders at 50 cents.
     bill = monthly_bill(500, 90)
-    assert (bill.minutes_cents, bill.orders_cents, bill.total_cents) == (7600, 3500, 12099)
+    assert (bill.minutes_cents, bill.orders_cents, bill.total_cents, bill.custom) == (7600, 3500, 12099, False)
     # Billed by the second: 120 minutes and 90 seconds is 30 cents of extra minutes.
     assert monthly_bill(121.5).minutes_cents == 30
-    # The cap: never more than $349, and the saving is shown.
+    # A busy month is pay as you go, and the page suggests asking for a custom price.
     busy = monthly_bill(1500, 280)
-    assert busy.usage_cents == 41599 and busy.total_cents == PRICING.cap_cents and busy.cap_saving_cents == 6699
+    assert busy.total_cents == 41599 and busy.custom and not busy.over_limit
+    # Beyond $499 a month the plan doesn't apply: the page says "reach out for custom pricing".
+    busiest = monthly_bill(3000, 550)
+    assert busiest.total_cents == 85099 and busiest.over_limit and PRICING.limit_cents == 49900
+    assert not monthly_bill(2565).over_limit and monthly_bill(2566).over_limit  # $498.99, then $499.19
     assert (money(999), money(34900), money(20)) == ("$9.99", "$349", "$0.20")
 
 
 def test_pricing_page(client):
     page = client.get("/pricing")
     assert page.status_code == 200
-    for text in ("$9.99", "First month free", "120 call minutes", "20 orders", "$0.20 a minute", "$0.50 an order",
-                 "Never more than $349", "How your bill grows", "How pricing works", "The monthly cap",
-                 "you pay $349 and save $66.99", "data-pricing=", "/static/site/pricing.js", 'aria-current="page"'):
+    for text in ("$9.99</s>", ">Free<", "your first month", "120 call minutes", "20 orders", "$0.20 a minute",
+                 "$0.50 an order", "pay as you go", "How your bill grows", "How pricing works", "custom price?",
+                 "Need a custom price?", "here to help", 'name="kind" value="pricing"', 'name="monthly_calls"',
+                 "data-pricing=", "/static/site/pricing.js", 'aria-current="page"'):
         assert text in page.text, text
+    assert "Beyond <strong>$499</strong> a month, reach out for custom pricing" in page.text
+    assert "$850.99" not in page.text and "capped" not in page.text and "Custom pricing</a>" in page.text
+    # The calculator starts inside what's included: 48 calls of 2.5 minutes and 20 orders, the plan fee only.
+    assert 'value="48" data-in="calls"' in page.text and 'value="20" data-in="orders"' in page.text
     assert client.get("/static/site/pricing.js").status_code == 200
     assert 'href="/pricing"' in client.get("/").text
+
+
+def test_custom_price_request_is_saved_and_emailed(client):
+    resp = client.post("/demo", data=lead(kind="pricing", monthly_calls="2,000 to 5,000", message="Two locations."),
+                       headers={"Accept": "application/json"})
+    assert resp.status_code == 200 and "here to help" in resp.json()["message"]
+    [saved] = leads(client)
+    assert (saved.kind, saved.monthly_calls, saved.message) == ("pricing", "2,000 to 5,000", "Two locations.")
+    to, subject, text, reply_to = client.outbox[-1]
+    assert subject == "VanakkamIQ custom price request: Chennai Spice House" and "Calls a month: 2,000 to 5,000" in text
+    # Without JavaScript it goes back to the pricing page; a plain demo request stays a demo request.
+    resp = client.post("/demo", data=lead(kind="pricing", monthly_calls="made up", business_name="Dosa Corner"),
+                       follow_redirects=False)
+    assert resp.status_code == 303 and resp.headers["location"] == "/pricing?request=sent#custom"
+    client.post("/demo", data=lead(business_name="Idli Hut", monthly_calls="Under 500"))
+    _, odd, demo = leads(client)
+    assert (odd.kind, odd.monthly_calls) == ("pricing", None) and (demo.kind, demo.monthly_calls) == ("demo", None)
 
 
 def test_example_calls_are_complete():
@@ -172,21 +200,41 @@ def test_example_calls_are_complete():
         assert {line[0] for line in call["lines"]} == {"ai", "caller"}, call_id
 
 
-def test_business_type_pages(client):
+def test_business_types_are_tabs_on_the_home_page(client):
     from app.industries import INDUSTRIES
 
+    page = client.get("/").text
     calls = client.get("/static/site/calls.json").json()
     assert len(INDUSTRIES) == 6 and len({i.slug for i in INDUSTRIES}) == 6
     for i in INDUSTRIES:
-        page = client.get(f"/for/{i.slug}")
-        assert page.status_code == 200, i.slug
-        assert i.title.replace('"', "&#34;") in page.text and f'data-call-default="{i.call}"' in page.text
-        assert f'href="/?type={i.demo_type}#demo"' in page.text and i.demo_type in site_routes.BUSINESS_TYPES
-        assert i.call in calls and client.get(f"/static/site/calls/{i.call}.wav").status_code == 200
-        for s in i.screens:
-            src = f"/static/site/screens/{i.slug}-{s.key}.webp"
-            assert src in page.text and client.get(src).status_code == 200, src
-        for other in INDUSTRIES:  # links to the others, not to itself
-            assert (f'href="/for/{other.slug}"' in page.text) == (other.slug != i.slug)
-        assert "salon" not in page.text.lower()
-    assert client.get("/for/salons").status_code == 404
+        call = calls[i.call]
+        # A tab in the player and in the section, the call's audio, its panel and its dashboard picture.
+        assert page.count(f'data-pick="{i.call}"') == 2 and f'data-play="{i.call}"' in page
+        assert f'src="/static/site/calls/{i.call}.wav?v=' in page
+        assert client.get(f"/static/site/calls/{i.call}.wav").status_code == 200
+        assert f'id="biz-{i.slug}"' in page and i.title.replace('"', "&#34;") in page
+        assert f'data-demo-type="{i.demo_type}"' in page and i.demo_type in site_routes.BUSINESS_TYPES
+        shot = f"/static/site/screens/{i.slug}-{i.screens[0].key}.webp"
+        assert shot in page and client.get(shot).status_code == 200
+        # Voice only: what to listen for, not the words of the call.
+        assert all(text.replace("'", "&#39;") in page for _, text in call["moments"]) and call["mood"] in page
+        assert call["lines"][1][2].replace("'", "&#39;") not in page
+        for line_index, _ in call["moments"]:
+            assert line_index < len(call["lines"])
+        # The old page addresses open the tab.
+        moved = client.get(f"/for/{i.slug}", follow_redirects=False)
+        assert moved.status_code == 302 and moved.headers["location"] == f"/?b={i.slug}#businesses"
+    assert client.get("/for/salons", follow_redirects=False).status_code == 404
+
+
+def test_asset_urls_change_with_the_file(tmp_path, monkeypatch):
+    from app.admin import common
+
+    (tmp_path / "a.css").write_text("one")
+    monkeypatch.setattr(common, "STATIC_DIR", tmp_path)
+    monkeypatch.setattr(common, "_asset_versions", {})
+    first = common.asset("/static/a.css")
+    assert first.startswith("/static/a.css?v=") and common.asset("/static/missing.js") == "/static/missing.js"
+    (tmp_path / "a.css").write_text("two")
+    monkeypatch.setattr(common, "_asset_versions", {})
+    assert common.asset("/static/a.css") != first

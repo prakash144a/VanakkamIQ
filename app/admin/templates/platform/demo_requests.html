@@ -5,7 +5,7 @@
 <div class="page-head">
   <div class="stack" style="gap:4px">
     <h1>Demo requests</h1>
-    <p class="muted">From the website's "Book a demo" form. Each one is also emailed to info@nativemindsai.com.</p>
+    <p class="muted">From the website's "Book a demo" and "Ask for a custom price" forms. Each one is also emailed to info@nativemindsai.com.</p>
   </div>
   <nav class="segmented" aria-label="Show">
     <a href="/platform/demo-requests" {% if show != 'all' %}aria-current="page"{% endif %}>To follow up</a>
@@ -16,13 +16,14 @@
 {% for lead in leads %}
 <article class="card" id="lead-{{ lead.id }}" aria-label="Demo request from {{ lead.business_name }}">
   <div class="card-head">
-    <h2>{{ lead.business_name }} <span class="muted small">· {{ types[lead.business_type].label if lead.business_type in types else 'Other' }}</span></h2>
+    <h2>{{ lead.business_name }} <span class="muted small">· {{ types[lead.business_type].label if lead.business_type in types else 'Other' }}</span>{% if lead.kind == 'pricing' %} <span class="chip chip-accent">Custom price</span>{% endif %}</h2>
     <span class="chip {{ 'chip-accent' if lead.status == 'new' else ('chip-success' if lead.status == 'onboarded' else '') }}">{{ statuses[lead.status] }}</span>
   </div>
   <p><strong>{{ lead.name }}</strong>
     {% if lead.email %} · <a href="mailto:{{ lead.email }}">{{ lead.email }}</a>{% endif %}
     {% if lead.phone %} · <a href="tel:{{ lead.phone }}">{{ lead.phone }}</a>{% endif %}
     <span class="muted small"> · {{ lead.created_at.strftime('%b %d, %Y %H:%M') }} UTC{{ '' if lead.email_sent else ' · email not sent' }}</span></p>
+  {% if lead.monthly_calls %}<p class="small"><strong>Calls a month:</strong> about {{ lead.monthly_calls|lower }}</p>{% endif %}
   {% if lead.message %}<p class="message-text">{{ lead.message }}</p>{% endif %}
   <form method="post" action="/platform/demo-requests/{{ lead.id }}" class="row" style="align-items:flex-end">
     <input type="hidden" name="csrf" value="{{ csrf }}">

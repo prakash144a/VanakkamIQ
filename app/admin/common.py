@@ -1,5 +1,6 @@
 """Shared pieces of the admin screens: templates, rendering, time display, call queries."""
 
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,21 @@ from app.money import format_money
 from app.onboarding.service import PHONE_LINE_STATES
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-templates.env.globals.update(
+STATIC_DIR = Path(__file__).parent / "static"
+_asset_versions: dict[str, str] = {}
+
+
+def asset(path: str) -> str:
+    """A /static/ URL with its content hash (?v=...), so browsers fetch a file again whenever it changes
+    instead of keeping a stale copy after a deploy."""
+    if path not in _asset_versions:
+        file = STATIC_DIR / path.removeprefix("/static/")
+        _asset_versions[path] = hashlib.md5(file.read_bytes()).hexdigest()[:10] if file.is_file() else ""
+    version = _asset_versions[path]
+    return f"{path}?v={version}" if version else path
+
+
+templates.env.globals.update(asset=asset,
     DAYS=DAYS, DAY_NAMES=DAY_NAMES, format_money=format_money, order_badge=order_badge,
     phone_line_states=PHONE_LINE_STATES, get_type=get_type, status_label=status_label,
     TYPES_JSON=json.dumps({k: {"catalog": t.catalog, "item": t.item, "takes_orders": t.takes_orders,

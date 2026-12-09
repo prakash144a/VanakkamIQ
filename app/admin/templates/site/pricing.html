@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pricing · VanakkamIQ</title>
-  <meta name="description" content="VanakkamIQ pricing: {{ money(p.plan_cents) }} a month with {{ p.included_minutes }} call minutes and {{ p.included_orders }} orders included, your first month's plan free, then pay only for what you use, never more than {{ money(p.cap_cents) }} a month.">
-  <meta property="og:title" content="VanakkamIQ pricing: pay for what it answers">
-  <meta property="og:description" content="{{ money(p.plan_cents) }} a month, first month free, never more than {{ money(p.cap_cents) }} a month.">
+  <meta name="description" content="VanakkamIQ pricing: your first month free, then {{ money(p.plan_cents) }} a month with {{ p.included_minutes }} call minutes and {{ p.included_orders }} orders included, and pay as you go for anything more. Busy business? Ask for a custom price.">
+  <meta property="og:title" content="VanakkamIQ pricing: your first month is free">
+  <meta property="og:description" content="Then {{ money(p.plan_cents) }} a month and pay as you go. Busy business? Ask for a custom price.">
   <link rel="icon" href="/static/brand/vanakkamiq-favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/brand/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/site/site.css">
+  <link rel="stylesheet" href="{{ asset('/static/site/site.css') }}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +27,7 @@
   <div class="price-head" id="main">
     <span class="chip">Pricing</span>
     <h1 id="pricing-h" class="price-title">Pay for what VanakkamIQ answers.</h1>
-    <p class="lead">One simple plan. Your first month's plan fee is on us, a good amount of calling is included every month, and after that you pay as you go, never more than {{ money(p.cap_cents) }} in a month.</p>
+    <p class="lead">One simple plan. Your first month is on us, a good amount of calling is included every month, and anything more is pay as you go. Busy business? We'll work out a custom price with you.</p>
   </div>
 
   <div class="price-grid">
@@ -36,14 +36,17 @@
         <h2 id="plan-h">VanakkamIQ</h2>
         <span class="plan-badge">First month free</span>
       </div>
-      <p class="plan-price"><span class="amount">{{ money(p.plan_cents) }}</span><span class="per">/ month</span></p>
-      <p class="plan-sub">The {{ money(p.plan_cents) }} plan fee is waived for your first month.</p>
+      <div class="plan-offer">
+        <p class="plan-price"><s class="was"><span class="sr-only">Normally </span>{{ money(p.plan_cents) }}</s><span class="amount">Free</span></p>
+        <p class="plan-when">your first month</p>
+      </div>
+      <p class="plan-sub">Then {{ money(p.plan_cents) }} a month. No contract, stop any time.</p>
       <ul class="plan-list">
         <li><strong>{{ p.included_minutes }} call minutes</strong> included every month (about {{ (p.included_minutes / p.typical_call_minutes)|round|int }} calls)</li>
         <li><strong>{{ p.included_orders }} orders</strong> included every month, if you take orders</li>
-        <li>Then <strong>{{ money(p.minute_cents) }} a minute</strong>, billed by the second</li>
+        <li>Then pay as you go: <strong>{{ money(p.minute_cents) }} a minute</strong>, billed by the second</li>
         <li>And <strong>{{ money(p.order_cents) }} an order</strong></li>
-        <li><strong>Never more than {{ money(p.cap_cents) }}</strong> in a month, however busy you get</li>
+        <li><strong>Busy business?</strong> <a href="#custom">Ask for a custom price</a></li>
       </ul>
       <a class="btn btn-gold" href="/#demo">Book a demo</a>
     </section>
@@ -66,23 +69,25 @@
   <section class="calc" aria-labelledby="calc-h" data-calc data-pricing='{{ pricing_json|tojson }}'>
     <div class="calc-copy">
       <h2 id="calc-h">What would you pay?</h2>
-      <p>Move the sliders to match a typical month for your business.</p>
+      <p>It starts at what's included every month. Move the sliders to match a typical month for your business.</p>
     </div>
     <div class="calc-body">
       <div class="calc-inputs">
-        <label for="calc-calls"><span>Calls a month <output data-out="calls">200</output></span>
-          <input id="calc-calls" type="range" min="0" max="1500" step="10" value="200" data-in="calls"></label>
+        {% set start_calls = (p.included_minutes / p.typical_call_minutes)|int %}
+        <label for="calc-calls"><span>Calls a month <output data-out="calls">{{ start_calls }}</output></span>
+          <input id="calc-calls" type="range" min="0" max="1500" step="1" value="{{ start_calls }}" data-in="calls"></label>
         <label for="calc-length"><span>Average call length <output data-out="length">2.5 min</output></span>
           <input id="calc-length" type="range" min="1" max="6" step="0.5" value="{{ p.typical_call_minutes }}" data-in="length"></label>
-        <label for="calc-orders"><span>Orders taken by phone <output data-out="orders">60</output></span>
-          <input id="calc-orders" type="range" min="0" max="600" step="5" value="60" data-in="orders"></label>
+        <label for="calc-orders"><span>Orders taken by phone <output data-out="orders">{{ p.included_orders }}</output></span>
+          <input id="calc-orders" type="range" min="0" max="600" step="1" value="{{ p.included_orders }}" data-in="orders"></label>
       </div>
       <dl class="calc-bill" aria-live="polite">
         <div><dt>Plan</dt><dd data-bill="plan">{{ money(p.plan_cents) }}</dd></div>
         <div><dt data-bill="minutes-label">Extra minutes</dt><dd data-bill="minutes">$0</dd></div>
         <div><dt data-bill="orders-label">Extra orders</dt><dd data-bill="orders">$0</dd></div>
-        <div class="calc-cap" data-bill="cap-row" hidden><dt>Monthly cap applied</dt><dd data-bill="cap">$0</dd></div>
         <div class="calc-total"><dt>You pay a month</dt><dd data-bill="total">{{ money(p.plan_cents) }}</dd></div>
+        <div class="calc-custom" data-bill="custom-row" hidden><dt>This busy? A custom price could cost you less.</dt><dd><a class="text-link" href="#custom">Ask us →</a></dd></div>
+        <div class="calc-custom calc-limit" data-bill="limit-note" hidden><dt>Beyond <strong>{{ money(p.limit_cents) }}</strong> a month, reach out for custom pricing. We're here to help.</dt><dd><a class="text-link" href="#custom">Ask us →</a></dd></div>
       </dl>
     </div>
     <p class="calc-note">Your first month: the {{ money(p.plan_cents) }} plan fee is waived. Without JavaScript, see the table below.</p>
@@ -107,21 +112,21 @@
         </thead>
         <tbody>
           {% for r in rows %}
-          <tr{% if r.bill.capped %} class="is-capped"{% endif %}>
+          <tr{% if r.bill.custom %} class="is-custom"{% endif %}>
             <th scope="row">{{ '{:,}'.format(r.minutes) }}</th>
             <td class="hide-sm">{{ '{:,}'.format(r.calls) }} calls</td>
             <td>{{ r.orders }}</td>
             <td class="hide-sm">{{ money(r.bill.plan_cents) }}</td>
             <td class="hide-sm">{% if r.bill.minutes_cents %}{{ '{:,}'.format(r.bill.extra_minutes|int) }} × {{ money(p.minute_cents) }} = {{ money(r.bill.minutes_cents) }}{% else %}<span class="muted">included</span>{% endif %}</td>
             <td class="hide-sm">{% if r.bill.orders_cents %}{{ r.bill.extra_orders }} × {{ money(p.order_cents) }} = {{ money(r.bill.orders_cents) }}{% else %}<span class="muted">included</span>{% endif %}</td>
-            <td class="pay">{% if r.bill.capped %}<s>{{ money(r.bill.usage_cents) }}</s> {% endif %}<strong>{{ money(r.bill.total_cents) }}</strong>{% if r.bill.capped %} <span class="cap-tag">cap</span>{% endif %}</td>
-            <td>{{ money(r.no_orders.total_cents) }}</td>
+            <td class="pay">{% if r.bill.over_limit %}<a class="custom-tag" href="#custom">Custom pricing</a>{% else %}<strong>{{ money(r.bill.total_cents) }}</strong>{% if r.bill.custom %} <a class="custom-tag" href="#custom">custom price?</a>{% endif %}{% endif %}</td>
+            <td>{% if r.no_orders.over_limit %}<a class="custom-tag" href="#custom">Custom pricing</a>{% else %}{{ money(r.no_orders.total_cents) }}{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    <p class="muted small-note">"Without orders" is for businesses that only answer questions and take messages, such as offices and home services.</p>
+    <p class="muted small-note">"Without orders" is for businesses that only answer questions and take messages, such as offices and home services. Pay as you go covers months up to {{ money(p.limit_cents) }}; beyond that, reach out for custom pricing.</p>
   </section>
 
   <section class="explain" aria-labelledby="explain-h">
@@ -129,7 +134,7 @@
     <div class="explain-grid">
       <div class="explain-item">
         <h3>Your first month</h3>
-        <p>The {{ money(p.plan_cents) }} plan fee is waived. Your {{ p.included_minutes }} minutes and {{ p.included_orders }} orders are included as in every month, so if your calls stay within them, your first month costs nothing.</p>
+        <p>Free. The {{ money(p.plan_cents) }} plan fee is waived, and your {{ p.included_minutes }} minutes and {{ p.included_orders }} orders are included as in every month, so if your calls stay within them, your first month costs nothing.</p>
       </div>
       <div class="explain-item">
         <h3>Every month after</h3>
@@ -137,34 +142,56 @@
       </div>
       <div class="explain-item">
         <h3>Pay as you go</h3>
-        <p>Beyond what's included, each call minute is {{ money(p.minute_cents) }}, counted to the second, so a 1 minute 30 second call is 30 cents. Each order is {{ money(p.order_cents) }}. Calls under {{ p.free_call_seconds }} seconds, spam and cancelled orders are never counted.</p>
+        <p>Anything beyond what's included is pay as you go: each call minute is {{ money(p.minute_cents) }}, counted to the second, so a 1 minute 30 second call is 30 cents. Each order is {{ money(p.order_cents) }}. Calls under {{ p.free_call_seconds }} seconds, spam and cancelled orders are never counted.</p>
       </div>
       <div class="explain-item">
-        <h3>The monthly cap</h3>
-        <p>However busy you get, you never pay more than <strong>{{ money(p.cap_cents) }}</strong> in a month. Once your usage reaches it, every further call and order that month is free. For example, {{ '{:,}'.format(cap_example.minutes|int) }} minutes and {{ cap_example.orders }} orders add up to {{ money(cap_example.usage_cents) }}; you pay {{ money(cap_example.total_cents) }} and save {{ money(cap_example.cap_saving_cents) }}.</p>
+        <h3>Busy business? A custom price</h3>
+        <p>Pay as you go covers months up to <strong>{{ money(p.limit_cents) }}</strong>. Beyond that, or if you take a lot of calls or orders, <a class="text-link" href="#custom">reach out for custom pricing</a>. Tell us roughly how busy you are and we'll suggest a price that fits your business. We're here to help.</p>
       </div>
       <div class="explain-item">
-        <h3>Very busy businesses</h3>
-        <p>The cap covers up to {{ '{:,}'.format(p.fair_use_minutes) }} call minutes a month. If you regularly go beyond that, we'll talk with you about a plan that fits. We never stop answering your calls.</p>
+        <h3>We never stop answering</h3>
+        <p>There's no limit on calls. However busy your month, every caller is answered, and you only pay for what VanakkamIQ actually handled.</p>
       </div>
       <div class="explain-item">
         <h3>Your bill</h3>
-        <p>Your bill shows every part: the plan, extra minutes, extra orders and any cap saving, so you always see what you paid for.</p>
+        <p>Your bill shows every part: the plan, extra minutes and extra orders, so you always see what you paid for.</p>
       </div>
     </div>
   </section>
 
-  <section class="demo demo-short" aria-labelledby="cta-h">
+  <section id="custom" class="demo" aria-labelledby="custom-h">
     <div class="demo-copy">
-      <h2 id="cta-h">Hear it answer for your business</h2>
-      <p>We set everything up with your hours and menu, you call it yourself, and your first month's plan fee is on us.</p>
+      <h2 id="custom-h">Need a custom price?</h2>
+      <p>Busy restaurant, several locations, or lots of calls? Tell us a little about your business and we'll get back to you with a price that fits. We're here to help.</p>
     </div>
-    <div class="cta-actions"><a class="btn btn-gold" href="/#demo">Book a demo</a></div>
+    <form class="demo-form" method="post" action="/demo" data-demo-form novalidate>
+      <input type="hidden" name="kind" value="pricing">
+      <input type="hidden" name="t" value="{{ rendered_at }}">
+      <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <label>Your name<input type="text" name="name" autocomplete="name" required maxlength="200"></label>
+      <label>Business name<input type="text" name="business_name" autocomplete="organization" required maxlength="200"></label>
+      <label>Email<input type="email" name="email" autocomplete="email" maxlength="320"></label>
+      <label>Phone<input type="tel" name="phone" autocomplete="tel" maxlength="40"></label>
+      <label>Type of business
+        <select name="business_type">
+          {% for key, label in business_types.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Calls a month, about
+        <select name="monthly_calls">
+          {% for option in monthly_calls %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="wide"><span>Anything we should know? <span class="opt">(optional)</span></span><textarea name="message" rows="3" maxlength="3000" placeholder="For example: about 150 phone orders a week, two locations"></textarea></label>
+      <p class="form-status wide" role="status" data-form-status></p>
+      <button type="submit" class="btn btn-gold wide">Ask for a custom price</button>
+    </form>
   </section>
 </main>
 
 {% include "site/_foot.html" %}
 
-<script src="/static/site/pricing.js" defer></script>
+<script src="{{ asset('/static/site/pricing.js') }}" defer></script>
+<script src="{{ asset('/static/site/site.js') }}" defer></script>
 </body>
 </html>

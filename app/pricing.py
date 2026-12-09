@@ -1,6 +1,8 @@
-"""VanakkamIQ pricing (decided 2026-12-07): one plan, the first month's plan fee waived, then pay as you go with a
-monthly cap. The website's pricing page, its calculator and its "as you grow" table all read these numbers, so a
-price change is made here only.
+"""VanakkamIQ pricing (decided 2026-12-07, revised 2026-12-08): one plan, the first month's plan fee waived, then pay
+as you go for whatever goes beyond what's included. The pay-as-you-go plan covers months up to $499; beyond that a
+business gets a custom price from us (the website shows "reach out for custom pricing" instead of a number).
+The website's pricing page, its calculator and its "as you grow" table all read these numbers, so a price change is
+made here only.
 """
 
 from dataclasses import asdict, dataclass
@@ -14,8 +16,8 @@ class Pricing:
     included_orders: int = 20  # each month (businesses that take orders)
     minute_cents: int = 20  # each minute after the included ones, billed by the second
     order_cents: int = 50  # each order after the included ones
-    cap_cents: int = 34900  # the most a business pays in a month
-    fair_use_minutes: int = 3000  # above this in a month (at the cap) we agree a plan together; calls never stop
+    limit_cents: int = 49900  # the plan covers months up to this; beyond it, a custom price is agreed
+    custom_from_cents: int = 30000  # from this monthly bill on, the website suggests asking for a custom price
     free_call_seconds: int = 20  # shorter calls are never counted
     typical_call_minutes: float = 2.5  # only for the page's examples and calculator default
 
@@ -35,13 +37,9 @@ class Bill:
     minutes_cents: int
     extra_orders: int
     orders_cents: int
-    usage_cents: int  # plan + extra minutes + extra orders, before the cap
-    cap_saving_cents: int
-    total_cents: int
-
-    @property
-    def capped(self) -> bool:
-        return self.cap_saving_cents > 0
+    total_cents: int  # plan + extra minutes + extra orders
+    custom: bool  # big enough that a custom price is worth asking for
+    over_limit: bool  # beyond what the plan covers: a custom price
 
 
 def monthly_bill(minutes: float, orders: int = 0, p: Pricing = PRICING, first_month: bool = False) -> Bill:
@@ -52,10 +50,9 @@ def monthly_bill(minutes: float, orders: int = 0, p: Pricing = PRICING, first_mo
     minutes_cents = round(extra_minutes * p.minute_cents)
     extra_orders = max(0, orders - p.included_orders)
     orders_cents = extra_orders * p.order_cents
-    usage = plan + minutes_cents + orders_cents
-    total = min(usage, p.cap_cents)
-    return Bill(minutes, orders, plan, extra_minutes, minutes_cents, extra_orders, orders_cents, usage,
-                usage - total, total)
+    total = plan + minutes_cents + orders_cents
+    return Bill(minutes, orders, plan, extra_minutes, minutes_cents, extra_orders, orders_cents, total,
+                total >= p.custom_from_cents, total > p.limit_cents)
 
 
 # The page's "as you grow" table: (call minutes, orders) for a business getting busier.

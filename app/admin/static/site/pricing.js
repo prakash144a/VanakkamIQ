@@ -32,8 +32,8 @@
     var minutesCents = Math.round(extraMinutes * p.minute_cents);
     var extraOrders = Math.max(0, orders - p.included_orders);
     var ordersCents = extraOrders * p.order_cents;
-    var usage = p.plan_cents + minutesCents + ordersCents;
-    var total = Math.min(usage, p.cap_cents);
+    var total = p.plan_cents + minutesCents + ordersCents;
+    var over = total > p.limit_cents;
 
     bill.minutes.textContent = minutesCents ? money(minutesCents) : "Included";
     bill["minutes-label"].textContent = minutesCents
@@ -43,9 +43,11 @@
     bill["orders-label"].textContent = ordersCents
       ? "Extra orders (" + extraOrders.toLocaleString("en-US") + " × " + money(p.order_cents) + ")"
       : "Orders (" + orders + " of " + p.included_orders + " included)";
-    bill["cap-row"].hidden = usage <= p.cap_cents;
-    bill.cap.textContent = "−" + money(usage - total);
-    bill.total.textContent = money(total);
+    // From the custom-price level up, suggest asking; beyond the plan's limit, it's a custom price.
+    bill["custom-row"].hidden = total < p.custom_from_cents || over;
+    bill["limit-note"].hidden = !over;
+    bill.total.textContent = over ? "Custom" : money(total);
+    bill.total.classList.toggle("is-custom", over);
   }
 
   Object.keys(inputs).forEach(function (k) { inputs[k].addEventListener("input", update); });

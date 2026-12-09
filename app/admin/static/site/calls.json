@@ -6,6 +6,9 @@
     "caller": "Dhivya, a woman in her late twenties and a regular customer; cheerful, friendly and casual, happy to be recognized",
     "src": "/static/site/calls/restaurant.wav",
     "duration": 41.1,
+    "caller_name": "Dhivya",
+    "mood": "A cheerful regular",
+    "moments": [[0, "Recognizes Dhivya and offers her usual"], [2, "Takes her changes and reads back the order and total"], [4, "Gives an order number and pickup time"], [6, "Warm goodbye, by name"]],
     "lines": [
       ["ai", 0.0, "Vanakkam, Dhivya! Thanks for calling Chennai Spice House. Lovely to hear from you again. Would you like your usual chicken biryani?"],
       ["caller", 7.67, "Hi! Yes, please. Can you make it medium spicy? And add a mango lassi."],
@@ -23,6 +26,9 @@
     "caller": "Karthik, a man in his thirties calling his neighborhood grocery on the way home from work; easygoing and practical",
     "src": "/static/site/calls/grocery.wav",
     "duration": 50.3,
+    "caller_name": "Karthik",
+    "mood": "On his way home, in a hurry",
+    "moments": [[0, "Answers on the first ring"], [2, "Checks stock and prices from your product list"], [4, "Asks for a name before confirming"], [6, "Reads back the order, total and pickup time"]],
     "lines": [
       ["ai", 0.0, "Vanakkam! Thanks for calling Madurai Fresh Market. How can I help you today?"],
       ["caller", 5.01, "Hi, do you have fresh curry leaves today? And the ten-pound bag of Sona Masoori rice?"],
@@ -42,6 +48,9 @@
     "caller": "David, a man in his forties calling a plumber late at night; worried and a little hurried because his garage is flooding, but polite",
     "src": "/static/site/calls/plumber.wav",
     "duration": 45.9,
+    "caller_name": "David",
+    "mood": "Stressed, late at night",
+    "moments": [[0, "Answers after hours, no voicemail"], [2, "Hears the stress and reassures him"], [4, "Collects the address, name and number"], [6, "Marks it urgent for the on-call plumber"]],
     "lines": [
       ["ai", 0.0, "Thanks for calling Evergreen Plumbing. Our office is closed for the night, but I can help. What's going on?"],
       ["caller", 5.99, "Hi, my water heater is leaking. There's water all over the garage floor."],
@@ -61,6 +70,9 @@
     "caller": "Meera, a woman in her thirties calling her car repair shop during a work break; friendly, a little busy",
     "src": "/static/site/calls/auto.wav",
     "duration": 42.6,
+    "caller_name": "Meera",
+    "mood": "Busy, on a work break",
+    "moments": [[2, "Answers prices from your saved answers"], [4, "Honest about what it can't see"], [6, "Checks the best number to call back"], [8, "Promises a call back from the right person"]],
     "lines": [
       ["ai", 0.0, "Vanakkam! Thanks for calling Lakeside Auto Care. How can I help?"],
       ["caller", 4.41, "Hi, how much is an oil change? And do I need an appointment?"],
@@ -80,6 +92,9 @@
     "caller": "Arjun, a man in his forties calling his accountant's office; relaxed, polite and matter-of-fact",
     "src": "/static/site/calls/office.wav",
     "duration": 44.6,
+    "caller_name": "Arjun",
+    "mood": "Relaxed and matter-of-fact",
+    "moments": [[2, "Handles the routine question"], [4, "Takes a message for the right person"], [6, "Checks the best number to call back"], [8, "Confirms who will call, and when"]],
     "lines": [
       ["ai", 0.0, "Vanakkam! Thanks for calling Iyer and Associates. How can I help you today?"],
       ["caller", 4.71, "Hi, I'd like to get my taxes done this year. What do I need to bring?"],
@@ -99,6 +114,9 @@
     "caller": "Revathi, a woman in her fifties planning her daughter's engagement party; warm, excited and chatty",
     "src": "/static/site/calls/venue.wav",
     "duration": 52.8,
+    "caller_name": "Revathi",
+    "mood": "Excited, planning a family event",
+    "moments": [[2, "Shares in her excitement"], [4, "Never guesses availability"], [6, "Checks the best number to call back"], [8, "Writes down the date and guest count"]],
     "lines": [
       ["ai", 0.0, "Vanakkam! Thanks for calling Lotus Banquet Hall. How can I help?"],
       ["caller", 5.17, "Hi, I'm planning my daughter's engagement in March, about a hundred and fifty guests. Is your hall big enough?"],

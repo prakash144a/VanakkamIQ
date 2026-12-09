@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VanakkamIQ · Your business phone, answered</title>
-  <meta name="description" content="VanakkamIQ answers every call for your business: takes orders, answers questions in the caller's language, greets regulars by name and brings in your team when it matters.">
+  <meta name="description" content="VanakkamIQ answers every call for your business in a warm, human voice: takes orders, answers questions in the caller's language, understands how callers feel and brings in your team when it matters.">
   <meta property="og:title" content="VanakkamIQ · Your business phone, answered">
-  <meta property="og:description" content="A virtual front desk for restaurants, shops, home services and offices. Hear an example call.">
+  <meta property="og:description" content="A virtual front desk for restaurants, shops, home services, offices and venues. Hear example calls.">
   <link rel="icon" href="/static/brand/vanakkamiq-favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/brand/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
@@ -14,10 +14,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/site/site.css">
+  <link rel="stylesheet" href="{{ asset('/static/site/site.css') }}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+{% set first = industries[0] %}
 
 <section class="hero" aria-labelledby="hero-h">
   <div class="blob blob-a" aria-hidden="true"></div>
@@ -38,39 +39,64 @@
           <span class="rot">answering 24/7.</span>
         </span>
       </h1>
-      <p class="lead">VanakkamIQ answers every call for your business. It takes orders, answers questions in the caller's language, greets regulars by name, and brings in your team when it matters.</p>
+      <p class="lead">VanakkamIQ answers every call for your business in a warm, human voice. It takes orders, answers questions in the caller's language, understands how callers feel, and brings in your team when it matters.</p>
       <div class="actions">
-        <button type="button" class="btn btn-dark" data-listen>
+        <button type="button" class="btn btn-dark" data-toggle-play>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
-          <span data-listen-label>Hear the call</span>
+          <span data-play-label>Hear the call</span>
         </button>
         <a class="btn btn-glass" href="#demo">Book a demo</a>
       </div>
       <ul class="chips" aria-label="Highlights">
-        <li>Answers 24/7</li><li>Takes orders</li><li>Any language</li><li>No missed calls</li><li>Knows your regulars</li>
+        <li>Answers 24/7</li><li>Human, natural voice</li><li>Understands how callers feel</li><li>Any language</li><li>Takes orders</li><li>Knows your regulars</li>
       </ul>
     </div>
 
     <div class="stage">
       <div class="glass glass-back" aria-hidden="true"></div>
-      <section class="glass call" aria-label="Example call" data-call-default="restaurant">
-        <audio data-audio="restaurant" src="/static/site/calls/restaurant.wav" preload="none"></audio>
-        <audio data-audio="plumber" src="/static/site/calls/plumber.wav" preload="none"></audio>
-        <audio data-audio="office" src="/static/site/calls/office.wav" preload="none"></audio>
-        <div class="call-head">
-          <span class="live"><span class="dot" aria-hidden="true"></span>Example call · <span data-call-name>Restaurant</span> · <span data-call-time>0:00</span></span>
-          <div class="tabs" role="tablist" aria-label="Example calls">
-            <button type="button" role="tab" aria-selected="true" data-call="restaurant">Restaurant</button>
-            <button type="button" role="tab" aria-selected="false" data-call="plumber">Plumber</button>
-            <button type="button" role="tab" aria-selected="false" data-call="office">Office</button>
+      <section class="glass player" aria-label="Example calls" data-player data-current="{{ first.call }}" data-speaking="">
+        {% for i in industries %}<audio data-audio="{{ i.call }}" src="{{ asset('/static/site/calls/' ~ i.call ~ '.wav') }}" preload="none"></audio>{% endfor %}
+        <div class="player-tabs" role="tablist" aria-label="Pick a business">
+          {% for i in industries %}{% set c = calls[i.call] %}
+          <button type="button" role="tab" data-pick="{{ i.call }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.name }}</button>
+          {% endfor %}
+        </div>
+
+        {% for i in industries %}{% set c = calls[i.call] %}
+        <div class="player-view" data-view="{{ i.call }}" {% if not loop.first %}hidden{% endif %}>
+          <p class="player-title"><span class="live"><span class="dot" aria-hidden="true"></span>Example call</span> {{ c.business }}</p>
+          <div class="speakers">
+            <div class="speaker speaker-ai">
+              <span class="avatar avatar-ai" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 64 64"><path d="M14 8h36a10 10 0 0 1 10 10v22a10 10 0 0 1-10 10H28l-13 10v-10h-1A10 10 0 0 1 4 40V18A10 10 0 0 1 14 8z" fill="#F1D48A"/><rect x="19" y="23" width="5" height="12" rx="2.5" fill="#17140E"/><rect x="29.5" y="17" width="5" height="24" rx="2.5" fill="#17140E"/><rect x="40" y="21" width="5" height="16" rx="2.5" fill="#17140E"/></svg></span>
+              <span class="who"><strong>VanakkamIQ</strong><span>{{ c.business }}'s front desk</span></span>
+              <span class="talking" aria-hidden="true">speaking</span>
+            </div>
+            <div class="speaker speaker-caller">
+              <span class="avatar avatar-caller" aria-hidden="true">{{ c.caller_name[0] }}</span>
+              <span class="who"><strong>{{ c.caller_name }}</strong><span>{{ c.mood }}</span></span>
+              <span class="talking" aria-hidden="true">speaking</span>
+            </div>
+          </div>
+          <ol class="moments" aria-label="Listen for">
+            {% for line_index, text in c.moments %}
+            <li data-at="{{ c.lines[line_index][1] }}"><span class="tick" aria-hidden="true"></span>{{ text }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endfor %}
+
+        <div class="viz" aria-hidden="true" data-viz>{% for n in range(36) %}<span></span>{% endfor %}</div>
+        <div class="player-controls">
+          <button type="button" class="play" data-toggle-play aria-label="Play the call">
+            <svg class="i-play" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+            <svg class="i-pause" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></svg>
+          </button>
+          <div class="seek">
+            <div class="track" data-seek><div class="bar" data-bar></div><div class="marks" data-marks></div></div>
+            <span class="time" data-time>0:00 / {{ '%d:%02d'|format(calls[first.call].duration // 60, calls[first.call].duration % 60) }}</span>
           </div>
         </div>
-        <ol class="bubbles" data-bubbles></ol>
-        <div class="call-foot">
-          <div class="track"><div class="bar" data-bar></div></div>
-          <span data-mode>Playing silently · press Hear the call</span>
-        </div>
-        <p class="note">Example calls in the AI's real voice. Scripted for this page; not real customers.</p>
+        <p class="note">Example calls in VanakkamIQ's real voice. Scripted for this page; not real customers.</p>
       </section>
     </div>
   </div>
@@ -84,34 +110,85 @@
       <h3>Every call answered</h3><p>Busy lunch rush, after hours, two calls at once: nobody hears a voicemail beep.</p>
     </article>
     <article class="card">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11h6M9 15h6M9 7h6"/><rect x="4" y="3" width="16" height="18" rx="3"/></svg>
-      <h3>Orders taken right</h3><p>From your menu or products, with options, read back before confirming, onto a live orders board.</p>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+      <h3>Understands how callers feel</h3><p>It hears worry, hurry or excitement and answers with patience and empathy, like your best front-desk person.</p>
+    </article>
+    <article class="card">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+      <h3>A natural, human voice</h3><p>Relaxed, warm and conversational. Callers talk to it the way they'd talk to your staff.</p>
     </article>
     <article class="card">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
       <h3>Any language</h3><p>Callers switch language, and VanakkamIQ switches with them.</p>
     </article>
     <article class="card">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-      <h3>Knows your regulars</h3><p>"Vanakkam, Dhivya!" Returning callers are greeted by name and offered their usual.</p>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      <h3>Never makes things up</h3><p>Prices, stock and policies come only from what you've told it. When it doesn't know, it takes a message.</p>
     </article>
     <article class="card">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
       <h3>Your team, when it matters</h3><p>Transfers callers who want a person, or promises a call back and lists it for you.</p>
     </article>
-    <article class="card">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg>
-      <h3>See everything</h3><p>Live orders, every call's transcript and summary, and who's waiting for a call back.</p>
-    </article>
   </section>
 
-  <section id="businesses" class="ind-section" aria-labelledby="businesses-h">
-    <h2 id="businesses-h" class="section-title">Made for your kind of business</h2>
-    <div class="ind-links">
+  <section id="businesses" class="biz" aria-labelledby="businesses-h">
+    <div class="biz-head">
+      <h2 id="businesses-h" class="section-title">Made for your kind of business</h2>
+      <p class="section-intro">Pick yours to hear an example call and see what you'd get.</p>
+    </div>
+    <div class="biz-tabs" role="tablist" aria-label="Kinds of business">
       {% for i in industries %}
-      <a class="ind-link" href="/for/{{ i.slug }}"><strong>{{ i.name }}</strong><span>{{ i.card }}</span></a>
+      <button type="button" role="tab" id="tab-{{ i.slug }}" aria-controls="biz-{{ i.slug }}" data-pick="{{ i.call }}" data-slug="{{ i.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ i.name }}</button>
       {% endfor %}
     </div>
+
+    {% for i in industries %}{% set c = calls[i.call] %}{% set shot = i.screens[0] %}{% set who, n_calls, n_orders = i.typical %}
+    <div class="biz-panel" id="biz-{{ i.slug }}" role="tabpanel" aria-labelledby="tab-{{ i.slug }}" data-view="{{ i.call }}" {% if not loop.first %}hidden{% endif %}>
+      <div class="biz-intro">
+        <div class="biz-copy">
+          <span class="chip">{{ i.chip }}</span>
+          <h3 class="biz-title">{{ i.title }}</h3>
+          <p class="biz-lead">{{ i.lead }}</p>
+          <div class="biz-actions">
+            <button type="button" class="btn btn-dark" data-play="{{ i.call }}">
+              <svg class="i-play" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+              <svg class="i-pause" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></svg>
+              <span data-play-text>Hear the {{ c.name|lower }} call</span>
+            </button>
+            <a class="btn btn-glass" href="#demo" data-demo-type="{{ i.demo_type }}">Book a demo</a>
+          </div>
+          <div class="mini-track" aria-hidden="true"><div class="bar" data-mini-bar></div></div>
+          <ul class="chips chips-small" aria-label="Made for">{% for e in i.examples %}<li>{{ e }}</li>{% endfor %}</ul>
+        </div>
+        <figure class="biz-shot">
+          <div class="frame">
+            <div class="frame-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+            <img src="{{ asset('/static/site/screens/' ~ i.slug ~ '-' ~ shot.key ~ '.webp') }}" alt="{{ shot.alt }}" width="1280" height="800" loading="lazy" decoding="async">
+          </div>
+          <figcaption><strong>{{ shot.title }}.</strong> {{ shot.text }} <span class="muted">Made-up business and customers.</span></figcaption>
+        </figure>
+      </div>
+
+      <div class="biz-grid">
+        {% for title, text in i.features %}
+        <div class="biz-feature"><h4>{{ title }}</h4><p>{{ text }}</p></div>
+        {% endfor %}
+      </div>
+
+      <div class="biz-foot">
+        <div class="biz-team">
+          <h4>When it brings in your team</h4>
+          <ul class="tick-list">{% for t in i.team %}<li>{{ t }}</li>{% endfor %}</ul>
+        </div>
+        <div class="biz-price">
+          <h4>What it might cost</h4>
+          <p>For {{ who }} with about {{ n_calls }} calls{% if n_orders %} and {{ n_orders }} phone orders{% endif %} a month:</p>
+          <p class="biz-amount">{{ money(i.bill().total_cents) }}<span> / month</span></p>
+          <p class="muted small-note">Your first month is free, then pay as you go. Busier? <a class="text-link" href="/pricing#custom">Ask for a custom price →</a></p>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
   </section>
 
   <section id="how" class="steps" aria-labelledby="how-h">
@@ -147,6 +224,7 @@
 
 {% include "site/_foot.html" %}
 
-<script src="/static/site/site.js" defer></script>
+<script type="application/json" id="calls-data">{{ calls_json|tojson }}</script>
+<script src="{{ asset('/static/site/site.js') }}" defer></script>
 </body>
 </html>

@@ -91,7 +91,8 @@ class PlatformAdmin(Base):
 
 
 class DemoRequest(Base):
-    """"Book a demo" from the website. Platform admins follow up and onboard the business by hand."""
+    """"Book a demo" or "Ask for a custom price" from the website. Platform admins follow up and onboard the
+    business by hand."""
 
     __tablename__ = "demo_requests"
 
@@ -102,6 +103,8 @@ class DemoRequest(Base):
     email: Mapped[str | None] = mapped_column(String(320))
     phone: Mapped[str | None] = mapped_column(String(40))
     message: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(20), default="demo", server_default="demo")  # demo | pricing (custom price)
+    monthly_calls: Mapped[str | None] = mapped_column(String(40))  # custom price: about how many calls a month
     status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # new | contacted | onboarded | closed
     email_sent: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str | None] = mapped_column(Text)

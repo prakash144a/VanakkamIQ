@@ -46,7 +46,7 @@ NOW = datetime(2026, 12, 4, 19, 12)  # a Friday evening
 CALLS = json.loads((STATIC / "site/calls.json").read_text(encoding="utf-8"))
 
 env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=True)
-env.globals.update(format_money=format_money, order_badge=order_badge, get_type=get_type, status_label=status_label,
+env.globals.update(asset=lambda path: path, format_money=format_money, order_badge=order_badge, get_type=get_type, status_label=status_label,
                    DAYS=(), DAY_NAMES={})
 
 
